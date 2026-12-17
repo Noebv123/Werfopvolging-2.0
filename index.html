@@ -310,17 +310,39 @@
         <div id="detHistoryList" class="text-xs text-amber-800 space-y-1"></div>
       </div>
 
-      <div class="space-y-2 border-b border-slate-200 pb-4">
+      <div class="space-y-2.5 border-b border-slate-200 pb-4">
         <div class="flex items-center justify-between">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Oorspronkelijke Vaststelling</h4>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Oorspronkelijke Vaststelling (Bewerkbaar)</h4>
           <button type="button" onclick="reopenResolvedDefect()" id="reopenDefectBtn" class="hidden text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg">Probleem is teruggekeerd (Heropenen)</button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <div><span class="font-bold text-slate-600">Meting:</span> <span id="detMeasurement">-</span></div>
-          <div><span class="font-bold text-slate-600">Norm:</span> <span id="detNorm">-</span></div>
-          <div class="sm:col-span-2 pt-1 border-t border-slate-200/70">
-            <span class="font-bold text-slate-600 block mb-0.5">Omschrijving:</span>
-            <p id="detDescription" class="text-slate-800 whitespace-pre-line"></p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Bouwdiscipline</label>
+            <select id="detDiscipline" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-semibold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Ernstgradatie</label>
+            <select id="detSeverity" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white font-semibold">
+              <option value="Normafwijking">Aandachtspunt / Normafwijking</option>
+              <option value="Ernstig">Ernstig / Structureel / Vocht / Veiligheid</option>
+              <option value="Esthetisch">Licht / Esthetisch</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Exacte locatie *</label>
+            <input type="text" id="detLocation" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Meting / Tolerantie</label>
+            <input type="text" id="detMeasurement" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Norm / Regel van de kunst</label>
+            <input type="text" id="detNorm" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Omschrijving van het gebrek *</label>
+            <textarea id="detDescription" rows="3" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"></textarea>
           </div>
         </div>
         <div>
@@ -769,9 +791,16 @@
       document.getElementById('detSeverityBadge').textContent = d.severity || 'Normafwijking';
       document.getElementById('detTitle').textContent = d.location;
       document.getElementById('detCreatedMeta').textContent = `Vastgesteld op ${formatDateNL(d.createdAt)}`;
-      document.getElementById('detMeasurement').textContent = d.measurement || 'Niet opgegeven';
-      document.getElementById('detNorm').textContent = d.norm || 'Regels van de kunst';
-      document.getElementById('detDescription').textContent = d.description;
+
+      const discSel = document.getElementById('detDiscipline');
+      discSel.innerHTML = DISCIPLINES.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+      discSel.value = d.disciplineId || 'gevel';
+      document.getElementById('detSeverity').value = d.severity || 'Normafwijking';
+      document.getElementById('detLocation').value = d.location || '';
+      document.getElementById('detMeasurement').value = d.measurement || '';
+      document.getElementById('detNorm').value = d.norm || '';
+      document.getElementById('detDescription').value = d.description || '';
+
       setDetailStatus(d.status || 'open');
       document.getElementById('reopenDefectBtn').classList.toggle('hidden', d.status !== 'resolved');
 
@@ -816,8 +845,18 @@
 
     async function saveDefectDetail() {
       const proj = getActiveProject(), d = (proj.defects || []).find(x => x.id === currentDetailDefectId); if (!d) return;
+      const location = document.getElementById('detLocation').value.trim();
+      const description = document.getElementById('detDescription').value.trim();
+      if (!location || !description) return alert('Vul minstens locatie en omschrijving in.');
+
       const btn = document.getElementById('saveDetailBtn'); btn.disabled = true; btn.textContent = 'Opslaan…';
       d.status = tempDetailStatus;
+      d.disciplineId = document.getElementById('detDiscipline').value;
+      d.severity = document.getElementById('detSeverity').value;
+      d.location = location;
+      d.measurement = document.getElementById('detMeasurement').value.trim();
+      d.norm = document.getElementById('detNorm').value.trim();
+      d.description = description;
       d.beforePhotos = [...tempDetailBeforePhotos];
       d.repairPlan = document.getElementById('detRepairPlan').value.trim();
       d.repairActual = document.getElementById('detRepairActual').value.trim();
