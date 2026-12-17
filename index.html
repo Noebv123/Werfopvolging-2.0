@@ -919,8 +919,35 @@
     }
 
     async function urlToDataUrl(url) {
-      if (!url || url.startsWith('data:')) return url;
-      try { const blob = await (await fetch(url)).blob(); return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); }); } catch (e) { return null; }
+      if (!url) return null;
+      if (url.startsWith('data:')) return url;
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        return await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+      } catch (e) {
+        return await new Promise(resolve => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              const c = document.createElement('canvas');
+              c.width = img.naturalWidth || img.width || 600;
+              c.height = img.naturalHeight || img.height || 400;
+              c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+              resolve(c.toDataURL('image/jpeg', 0.85));
+            } catch (err) { resolve(null); }
+          };
+          img.onerror = () => resolve(null);
+          img.src = url;
+        });
+      }
     }
     function exportBatchPDF(scope) { generateAnalogueDossierPDF({ scope, disciplineId: 'all', sendToTelegram: false }); }
     function exportSingleDefectPDF() { generateAnalogueDossierPDF({ scope: 'single', singleDefectId: currentDetailDefectId, sendToTelegram: false }); }
@@ -941,6 +968,39 @@
         doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(`Punt #${p.number} – ${p.location}`, margin, y); y += 5;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
         const lines = doc.splitTextToSize(p.description, contentW); doc.text(lines, margin, y); y += lines.length * 4.2 + 3;
+        const beforeImgs = [];
+        for (const src of (p.beforePhotos || [])) {
+          const dataUrl = await urlToDataUrl(src);
+          if (dataUrl) beforeImgs.push({ dataUrl, format: dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG' });
+        }
+        const afterImgs = [];
+        for (const src of (p.afterPhotos || [])) {
+          const dataUrl = await urlToDataUrl(src);
+          if (dataUrl) afterImgs.push({ dataUrl, format: dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG' });
+        }
+        if (beforeImgs.length || afterImgs.length) {
+          const drawPhotoRow = (label, imgs) => {
+            if (!imgs.length) return;
+            checkNewPage(44);
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(71, 85, 105);
+            doc.text(label, margin, y); y += 3.5;
+            const cols = 3, gap = 3, imgW = (contentW - gap * (cols - 1)) / cols, imgH = 32;
+            for (let i = 0; i < imgs.length; i += cols) {
+              checkNewPage(imgH + 6);
+              const slice = imgs.slice(i, i + cols);
+              slice.forEach((im, idx) => {
+                const x = margin + idx * (imgW + gap);
+                doc.setDrawColor(203, 213, 225);
+                doc.rect(x, y, imgW, imgH);
+                try { doc.addImage(im.dataUrl, im.format, x + 0.5, y + 0.5, imgW - 1, imgH - 1); } catch (e) {}
+              });
+              y += imgH + 4;
+            }
+            doc.setTextColor(30, 41, 59);
+          };
+          drawPhotoRow("Foto's bij vaststelling (Voor):", beforeImgs);
+          drawPhotoRow("Foto's na herstelling (Na):", afterImgs);
+        }
         if (p.responsibleContractor || p.responsibleNote || p.responsibleSigData) {
           checkNewPage(30);
           doc.setFillColor(255, 251, 235); doc.setDrawColor(253, 230, 138); doc.rect(margin, y, contentW, 25, 'FD');
