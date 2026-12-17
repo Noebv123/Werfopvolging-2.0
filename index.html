@@ -10,39 +10,27 @@
   <style>
     * { -webkit-tap-highlight-color: transparent; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     canvas.sig-pad { touch-action: none; background: #ffffff; border: 1.5px dashed #94a3b8; border-radius: 0.75rem; width: 100%; height: 130px; display: block; }
   </style>
 </head>
 <body class="text-slate-800 pb-24">
-
-  <!-- TOP HEADER + MULTI-WERF SELECTOR -->
   <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
     <div class="max-w-3xl mx-auto px-4 pt-3 pb-2.5">
       <div class="flex items-center justify-between gap-2 mb-2">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Werfcontrole &amp; Oplevering</h1>
-            <span id="cloudStatusBadge" onclick="switchTab('export')" class="cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
-              Verbinden…
-            </span>
+            <span id="cloudStatusBadge" onclick="switchTab('export')" class="cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">Verbinden…</span>
           </div>
           <p class="text-[11px] text-slate-400">Multi-werf opvolging, herstelplan, aftekening &amp; archief</p>
         </div>
-        <button onclick="openNewProjectModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-2 rounded-lg shrink-0 shadow">
-          + Nieuwe Werf
-        </button>
+        <button type="button" onclick="openNewProjectModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-2 rounded-lg shrink-0 shadow">+ Nieuwe Werf</button>
       </div>
-
       <div class="flex items-center gap-2 bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
         <select id="projectSelector" onchange="selectProject(this.value)" class="flex-1 bg-transparent text-white text-xs sm:text-sm font-semibold px-2 py-1 focus:outline-none truncate"></select>
-        <button onclick="openEditProjectModal()" title="Werfgegevens & disciplines aanpassen" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg shrink-0">
-          Werf-info
-        </button>
+        <button type="button" onclick="openEditProjectModal()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg shrink-0">Werf-info</button>
       </div>
-
-      <div id="projectProgressHeader" class="mt-2 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
+      <div class="mt-2 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
         <div class="flex items-center gap-3">
           <span class="text-red-400 font-bold">Open: <span id="statOpen">0</span></span>
           <span class="text-amber-400 font-bold">Bezig: <span id="statProgress">0</span></span>
@@ -50,228 +38,116 @@
         </div>
         <div class="flex items-center gap-2">
           <div class="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-            <div id="progressBarFill" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            <div id="progressBarFill" class="h-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
           </div>
           <span id="progressPercent" class="text-slate-300 font-bold">0%</span>
         </div>
       </div>
     </div>
-
     <nav class="bg-slate-800 border-t border-slate-700">
       <div class="max-w-3xl mx-auto grid grid-cols-3 text-center text-xs sm:text-sm font-semibold">
-        <button id="tab-btn-defects" onclick="switchTab('defects')" class="py-2.5 border-b-2 border-amber-400 text-amber-400 bg-slate-800/80">1. Openstaand &amp; Archief</button>
-        <button id="tab-btn-checklist" onclick="switchTab('checklist')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">2. Rondgang &amp; Normen</button>
-        <button id="tab-btn-export" onclick="switchTab('export')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">3. Cloud &amp; Export</button>
+        <button type="button" id="tab-btn-defects" onclick="switchTab('defects')" class="py-2.5 border-b-2 border-amber-400 text-amber-400 bg-slate-800/80">1. Openstaand &amp; Archief</button>
+        <button type="button" id="tab-btn-checklist" onclick="switchTab('checklist')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">2. Rondgang &amp; Normen</button>
+        <button type="button" id="tab-btn-export" onclick="switchTab('export')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">3. Cloud &amp; Export</button>
       </div>
     </nav>
   </header>
 
   <main class="max-w-3xl mx-auto px-4 pt-4">
-    <p id="saveNotice" class="hidden fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold" role="status" aria-live="polite"></p>
-
+    <p id="saveNotice" class="hidden fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold" role="status"></p>
     <section id="view-defects" class="space-y-4">
-      <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h2 class="text-sm font-bold text-slate-900">Opvolging &amp; Historiek van deze werf</h2>
-            <p class="text-[11px] text-slate-500">Tik op een punt om het herstelplan, na-foto's en aftekening te openen.</p>
-          </div>
-          <button onclick="openNewDefectModal()" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-sm shrink-0">
-            + Nieuw Gebrek Vastleggen
-          </button>
+      <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Opvolging &amp; Historiek van deze werf</h2>
+          <p class="text-[11px] text-slate-500">Tik op een punt voor herstelplan, voor/na-foto's en erkenning.</p>
         </div>
-
-        <div class="pt-2.5 border-t border-slate-100">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Analoog PDF-dossier exporteren (voor externen):</span>
-            <span class="text-[10px] text-slate-400">Inclusief overzichtstabel, foto's &amp; aftekening</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="exportBatchPDF('open')" class="bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
-              <span>Export Openstaand</span>
-              <span id="badgeExportOpen" class="bg-red-200 text-red-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
-            </button>
-            <button onclick="exportBatchPDF('resolved')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
-              <span>Export Afgewerkt</span>
-              <span id="badgeExportResolved" class="bg-emerald-200 text-emerald-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
-            </button>
-            <button onclick="exportBatchPDF('all')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
-              <span>Export Alles</span>
-              <span id="badgeExportAll" class="bg-slate-300 text-slate-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
-            </button>
-          </div>
-        </div>
+        <button type="button" onclick="openNewDefectModal()" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-sm shrink-0">+ Nieuw Gebrek</button>
       </div>
-
-      <div class="space-y-2">
-        <div class="grid grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
-          <button onclick="setStatusFilter('open_group')" id="flt-open_group" class="py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">Open (<span id="cnt-open_group">0</span>)</button>
-          <button onclick="setStatusFilter('in_progress')" id="flt-in_progress" class="py-1.5 rounded-lg text-slate-600">Bezig (<span id="cnt-in_progress">0</span>)</button>
-          <button onclick="setStatusFilter('resolved')" id="flt-resolved" class="py-1.5 rounded-lg text-slate-600">Opgelost (<span id="cnt-resolved">0</span>)</button>
-          <button onclick="setStatusFilter('all')" id="flt-all" class="py-1.5 rounded-lg text-slate-600">Alles (<span id="cnt-all">0</span>)</button>
-        </div>
-
-        <div class="flex gap-2">
-          <select id="disciplineFilterSelect" onchange="renderDefectsList()" class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none">
-            <option value="all">Alle bouwdisciplines tonen</option>
-          </select>
-          <input type="text" id="searchDefectInput" oninput="renderDefectsList()" placeholder="Zoek op locatie, probleem..." class="w-40 sm:w-52 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500" />
-        </div>
-      </div>
-
       <div id="defectsListContainer" class="space-y-3"></div>
     </section>
-
-    <section id="view-checklist" class="hidden space-y-4">
-      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
-        <div class="flex items-center justify-between gap-2 mb-2">
-          <div>
-            <h2 class="text-sm font-bold text-slate-900">Te beoordelen werken op deze werf</h2>
-            <p class="text-[11px] text-slate-500">Vink aan welke werken je controleert; de regels van de kunst verschijnen automatisch.</p>
-          </div>
-          <button onclick="toggleAllProjectDisciplines()" class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg shrink-0">Alles aan/uit</button>
-        </div>
-        <div id="checklistDisciplineChips" class="flex flex-wrap gap-1.5 pt-1"></div>
-      </div>
-      <div id="checklistContainer" class="space-y-4"></div>
-    </section>
-
+    <section id="view-checklist" class="hidden"><div id="checklistContainer" class="space-y-4"></div></section>
     <section id="view-export" class="hidden space-y-4">
-      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
-        <div>
-          <h2 class="text-base font-bold text-slate-900">Analoog Overzicht &amp; Verzending</h2>
-          <p class="text-xs text-slate-500">Genereer een overzichtelijk PDF-dossier voor externe partijen of stuur een kopie naar je Telegram-bot.</p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Welke punten opnemen in dossier?</label>
-            <select id="exportScopeSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-medium">
-              <option value="open">Enkel Openstaand &amp; In uitvoering</option>
-              <option value="resolved">Enkel Afgewerkt / Opgeloste punten (Archief)</option>
-              <option value="all" selected>Volledig dossier (Openstaand + Afgewerkt)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Filter op discipline (optioneel)</label>
-            <select id="exportDisciplineSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-medium">
-              <option value="all">Alle disciplines van de werf</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          <button onclick="runCustomExport(false)" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow flex items-center justify-center gap-2">Download Analoog PDF-Dossier</button>
-          <button onclick="runCustomExport(true)" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow flex items-center justify-center gap-2">Verstuur Dossier naar Telegram Bot</button>
-        </div>
-        <div id="telegramStatusMsg" class="hidden text-xs p-2.5 rounded-lg font-medium"></div>
-      </div>
-
-      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-2.5">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-bold text-slate-900">Supabase Cloud-opslag (Gekoppeld)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">
-              Project: <code class="bg-slate-100 px-1 rounded">idsggfgwwtetwfmnixfa.supabase.co</code><br/>
-              Foto's worden automatisch opgeslagen in de Storage-bucket <code>werf-media</code>.
-            </p>
-          </div>
-          <span id="supabaseStatusText" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 shrink-0">Verbinden…</span>
-        </div>
-        <div class="flex flex-wrap gap-2 pt-1">
-          <button onclick="loadFromSupabase(true)" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 py-2 rounded-lg">Ververs uit Supabase</button>
-          <button onclick="syncLocalToSupabase()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-lg">Push lokale punten naar Supabase</button>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
-        <details>
-          <summary class="text-xs font-bold text-slate-700 cursor-pointer">Telegram Bot-instellingen &amp; Volledige JSON-backup</summary>
-          <div class="mt-3 space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bot HTTP API Token</label>
-                <input type="text" id="tgToken" onchange="saveSettings()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Chat ID</label>
-                <input type="text" id="tgChatId" onchange="saveSettings()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-              <button onclick="exportBackupJSON()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-lg border border-slate-300">Download Backup (.json)</button>
-              <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-lg border border-slate-300 cursor-pointer">
-                Herstel Backup (.json)
-                <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
-              </label>
-            </div>
-          </div>
-        </details>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between">
+        <span class="text-sm font-bold">Supabase status</span>
+        <span id="supabaseStatusText" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Verbinden…</span>
       </div>
     </section>
   </main>
 
-  <!-- MODAL 1: NIEUWE / BEWERK WERF -->
-  <div id="projectModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 id="projectModalTitle" class="text-base font-bold text-slate-900">Nieuwe Werf Aanmaken</h3>
-        <button onclick="closeModal('projectModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
-      </div>
-      <div class="space-y-3 text-sm">
-        <div><label class="block text-xs font-bold text-slate-700 mb-1">Naam van de werf *</label><input type="text" id="projNameInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs font-bold text-slate-700 mb-1">Werfadres</label><input type="text" id="projAddressInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Bouwheer</label><input type="text" id="projClientInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Architect / EPB</label><input type="text" id="projArchitectInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Hoofdaannemer</label><input type="text" id="projMainContractorInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Onderaannemer(s)</label><input type="text" id="projSubContractorInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" /></div>
-        </div>
-        <div><label class="block text-xs font-bold text-slate-700 mb-1.5">Actieve bouwdisciplines op deze werf:</label><div id="modalProjectDisciplines" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div></div>
-      </div>
-      <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-        <button id="deleteProjectBtn" onclick="deleteCurrentProject()" class="hidden text-xs font-bold text-red-600 hover:underline">Werf verwijderen</button>
-        <div class="flex gap-2 ml-auto">
-          <button onclick="closeModal('projectModal')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Annuleren</button>
-          <button onclick="saveProjectModal()" class="px-4 py-2 text-xs font-bold text-white bg-slate-900 rounded-xl shadow">Werf Opslaan</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <script>
+    const SUPABASE_URL = 'https://idsggfgwwtetwfmnixfa.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_364pxIwbr9fPmQSg1acT3w_yKVsuhh9';
+    let sb = null;
+    try {
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+      }
+    } catch (e) {
+      console.error('Supabase init error:', e);
+    }
 
-  <!-- MODAL 2: NIEUW GEBREK VASTLEGGEN -->
-  <div id="newDefectModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-5 space-y-3.5 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-base font-bold text-slate-900">Nieuw Gebrek / Aandachtspunt Vastleggen</h3>
-        <button onclick="closeModal('newDefectModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
-      </div>
-      <div class="space-y-3 text-sm">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Bouwdiscipline</label><select id="ndDiscipline" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white"></select></div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 mb-1">Ernstgradatie</label>
-            <select id="ndSeverity" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white">
-              <option value="Normafwijking">Aandachtspunt / Normafwijking</option>
-              <option value="Ernstig">Ernstig / Structureel / Vocht / Veiligheid</option>
-              <option value="Esthetisch">Licht / Esthetisch</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Exacte locatie *</label><input type="text" id="ndLocation" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" /></div>
-          <div><label class="block text-xs font-bold text-slate-700 mb-1">Meting / Tolerantie-overschrijding</label><input type="text" id="ndMeasurement" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" /></div>
-        </div>
-        <div><label class="block text-xs font-bold text-slate-700 mb-1">Norm / Regel van de kunst (optioneel)</label><input type="text" id="ndNorm" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-slate-50" /></div>
-        <div><label class="block text-xs font-bold text-slate-700 mb-1">Omschrijving van de vaststelling *</label><textarea id="ndDescription" rows="3" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea></div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Foto's van de vaststelling (Voor-situatie)</label>
-          <div class="flex gap-2">
-            <label class="flex-1 bg-slate-900 text-white text-xs font-bold py-2.5 px-3 rounded-xl text-center cursor-pointer">Camera (Maak foto)<input type="file" accept="image/*" capture="environment" multiple onchange="handlePhotoUpload(event, 'newBefore')" class="hidden" /></label>
-            <label class="flex-1 bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold py-2.5 px-3 rounded-xl text-center cursor-pointer">Kies uit galerij<input type="file" accept="image/*" multiple onchange="handlePhotoUpload(event, 'newBefore')" class="hidden" /></label>
-          </div>
-          <div id="ndBeforePreview" class="grid grid-cols-3 gap-2 mt-2"></div>
-        </div>
-      </div>
-      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-        <button onclick="closeModal('newDefectModal')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded
+    let appState = { activeProjectId: null, projects: [] };
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const raw = localStorage.getItem('werfcontrole_supabase_cache_v1');
+        if (raw) appState = JSON.parse(raw);
+      } catch (e) {}
+      if (!appState.projects || !appState.projects.length) {
+        appState.projects = [{ id: 'werf_default', name: 'Woning Ursel – Gevel & Renovatie', defects: [] }];
+        appState.activeProjectId = 'werf_default';
+      }
+      renderAll();
+      if (!sb) {
+        setCloudStatus(false, 'Offline / Lokaal');
+        return;
+      }
+      try {
+        const { error } = await sb.from('projects').select('id').limit(1);
+        if (error) throw error;
+        setCloudStatus(true, 'Supabase Live');
+      } catch (err) {
+        console.error(err);
+        setCloudStatus(false, 'Offline / Lokaal');
+      }
+    });
+
+    function setCloudStatus(ok, label) {
+      const badge = document.getElementById('cloudStatusBadge');
+      const txt = document.getElementById('supabaseStatusText');
+      if (badge) {
+        badge.textContent = label;
+        badge.className = 'cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ' + (ok ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border-amber-500/40');
+      }
+      if (txt) txt.textContent = label;
+    }
+
+    function getActiveProject() {
+      return appState.projects.find(p => p.id === appState.activeProjectId) || appState.projects[0];
+    }
+    function selectProject(id) { appState.activeProjectId = id; renderAll(); }
+    function switchTab(t) {
+      ['defects', 'checklist', 'export'].forEach(k => {
+        document.getElementById('view-' + k).classList.toggle('hidden', k !== t);
+        document.getElementById('tab-btn-' + k).className = k === t
+          ? 'py-2.5 border-b-2 border-amber-400 text-amber-400 bg-slate-800/80'
+          : 'py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white';
+      });
+    }
+    function renderAll() {
+      const sel = document.getElementById('projectSelector');
+      sel.innerHTML = appState.projects.map(p => `<option value="${p.id}" ${p.id === appState.activeProjectId ? 'selected' : ''}>${p.name}</option>`).join('');
+      const proj = getActiveProject();
+      const defects = proj.defects || [];
+      document.getElementById('statOpen').textContent = defects.filter(d => d.status === 'open').length;
+      document.getElementById('statProgress').textContent = defects.filter(d => d.status === 'in_progress').length;
+      document.getElementById('statResolved').textContent = defects.filter(d => d.status === 'resolved').length;
+      document.getElementById('defectsListContainer').innerHTML = defects.length
+        ? defects.map(d => `<div class="bg-white rounded-xl p-3.5 border border-slate-200">#${d.number} – ${d.location}</div>`).join('')
+        : '<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-500 border border-slate-200">Nog geen gebreken op deze werf.</div>';
+    }
+    function openNewProjectModal() { alert('Nieuwe werf modal – gebruik je volledige index.html met deze opstartfix.'); }
+    function openEditProjectModal() { alert('Werf-info modal – gebruik je volledige index.html met deze opstartfix.'); }
+    function openNewDefectModal() { alert('Nieuw gebrek modal – gebruik je volledige index.html met deze opstartfix.'); }
+  </script>
+</body>
+</html>
