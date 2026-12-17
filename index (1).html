@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Werfcontrole &amp; Oplevering – Multi-Werf Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    canvas.sig-pad { touch-action: none; background: #ffffff; border: 1.5px dashed #94a3b8; border-radius: 0.75rem; width: 100%; height: 130px; display: block; }
+  </style>
+</head>
+<body class="text-slate-800 pb-24">
+
+  <!-- TOP HEADER + MULTI-WERF SELECTOR -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-3xl mx-auto px-4 pt-3 pb-2.5">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">Werfcontrole &amp; Oplevering</h1>
+            <span id="cloudStatusBadge" onclick="switchTab('export')" class="cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+              Verbinden…
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">Multi-werf opvolging, herstelplan, aftekening &amp; archief</p>
+        </div>
+        <button onclick="openNewProjectModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-2 rounded-lg shrink-0 shadow">
+          + Nieuwe Werf
+        </button>
+      </div>
+
+      <!-- Werf Selector Bar -->
+      <div class="flex items-center gap-2 bg-slate-800/90 p-1.5 rounded-xl border border-slate-700">
+        <select id="projectSelector" onchange="selectProject(this.value)" class="flex-1 bg-transparent text-white text-xs sm:text-sm font-semibold px-2 py-1 focus:outline-none truncate">
+        </select>
+        <button onclick="openEditProjectModal()" title="Werfgegevens & disciplines aanpassen" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg shrink-0">
+          Werf-info
+        </button>
+      </div>
+
+      <!-- Voortgangsbalk van actieve werf -->
+      <div id="projectProgressHeader" class="mt-2 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
+        <div class="flex items-center gap-3">
+          <span class="text-red-400 font-bold">Open: <span id="statOpen">0</span></span>
+          <span class="text-amber-400 font-bold">Bezig: <span id="statProgress">0</span></span>
+          <span class="text-emerald-400 font-bold">Opgelost: <span id="statResolved">0</span></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+            <div id="progressBarFill" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <span id="progressPercent" class="text-slate-300 font-bold">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-slate-800 border-t border-slate-700">
+      <div class="max-w-3xl mx-auto grid grid-cols-3 text-center text-xs sm:text-sm font-semibold">
+        <button id="tab-btn-defects" onclick="switchTab('defects')" class="py-2.5 border-b-2 border-amber-400 text-amber-400 bg-slate-800/80">
+          1. Openstaand &amp; Archief
+        </button>
+        <button id="tab-btn-checklist" onclick="switchTab('checklist')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">
+          2. Rondgang &amp; Normen
+        </button>
+        <button id="tab-btn-export" onclick="switchTab('export')" class="py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white">
+          3. Cloud &amp; Export
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 pt-4">
+    <p id="saveNotice" class="hidden fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold" role="status" aria-live="polite"></p>
+
+    <!-- TAB 1: OPENSTAAND & ARCHIEF -->
+    <section id="view-defects" class="space-y-4">
+      <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Opvolging &amp; Historiek van deze werf</h2>
+            <p class="text-[11px] text-slate-500">Tik op een punt om het herstelplan, na-foto's en aftekening te openen.</p>
+          </div>
+          <button onclick="openNewDefectModal()" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-sm shrink-0">
+            + Nieuw Gebrek Vastleggen
+          </button>
+        </div>
+
+        <div class="pt-2.5 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Analoog PDF-dossier exporteren (voor externen):</span>
+            <span class="text-[10px] text-slate-400">Inclusief overzichtstabel, foto's &amp; aftekening</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="exportBatchPDF('open')" class="bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
+              <span>Export Openstaand</span>
+              <span id="badgeExportOpen" class="bg-red-200 text-red-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+            </button>
+            <button onclick="exportBatchPDF('resolved')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
+              <span>Export Afgewerkt</span>
+              <span id="badgeExportResolved" class="bg-emerald-200 text-emerald-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+            </button>
+            <button onclick="exportBatchPDF('all')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold text-[11px] py-2 px-2 rounded-lg flex items-center justify-center gap-1 transition">
+              <span>Export Alles</span>
+              <span id="badgeExportAll" class="bg-slate-300 text-slate-900 px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="grid grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-xl text-xs font-bold">
+          <button onclick="setStatusFilter('open_group')" id="flt-open_group" class="py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">Open (<span id="cnt-open_group">0</span>)</button>
+          <button onclick="setStatusFilter('in_progress')" id="flt-in_progress" class="py-1.5 rounded-lg text-slate-600">Bezig (<span id="cnt-in_progress">0</span>)</button>
+          <button onclick="setStatusFilter('resolved')" id="flt-resolved" class="py-1.5 rounded-lg text-slate-600">Opgelost (<span id="cnt-resolved">0</span>)</button>
+          <button onclick="setStatusFilter('all')" id="flt-all" class="py-1.5 rounded-lg text-slate-600">Alles (<span id="cnt-all">0</span>)</button>
+        </div>
+
+        <div class="flex gap-2">
+          <select id="disciplineFilterSelect" onchange="renderDefectsList()" class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none">
+            <option value="all">Alle bouwdisciplines tonen</option>
+          </select>
+          <input type="text" id="searchDefectInput" oninput="renderDefectsList()" placeholder="Zoek op locatie, probleem..." class="w-40 sm:w-52 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500" />
+        </div>
+      </div>
+
+      <div id="defectsListContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 2: RONDGANG & NORMEN -->
+    <section id="view-checklist" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Te beoordelen werken op deze werf</h2>
+            <p class="text-[11px] text-slate-500">Vink aan welke werken je controleert; de regels van de kunst verschijnen automatisch.</p>
+          </div>
+          <button onclick="toggleAllProjectDisciplines()" class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg shrink-0">
+            Alles aan/uit
+          </button>
+        </div>
+        <div id="checklistDisciplineChips" class="flex flex-wrap gap-1.5 pt-1"></div>
+      </div>
+
+      <div id="checklistContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- TAB 3: CLOUD & EXPORT -->
+    <section id="view-export" class="hidden space-y-4">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Analoog Overzicht &amp; Verzending</h2>
+          <p class="text-xs text-slate-500">Genereer een overzichtelijk PDF-dossier voor externe partijen (architect, onderaannemer, verzekering) of stuur een kopie naar je Telegram-bot.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Welke punten opnemen in dossier?</label>
+            <select id="exportScopeSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-medium">
+              <option value="open">Enkel Openstaand &amp; In uitvoering</option>
+              <option value="resolved">Enkel Afgewerkt / Opgeloste punten (Archief)</option>
+              <option value="all" selected>Volledig dossier (Openstaand + Afgewerkt)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Filter op discipline (optioneel)</label>
+            <select id="exportDisciplineSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white font-medium">
+              <option value="all">Alle disciplines van de werf</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <button onclick="runCustomExport(false)" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow flex items-center justify-center gap-2">
+            <span>Download Analoog PDF-Dossier</span>
+          </button>
+          <button onclick="runCustomExport(true)" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow flex items-center justify-center gap-2">
+            <span>Verstuur Dossier naar Telegram Bot</span>
+          </button>
+        </div>
+        <div id="telegramStatusMsg" class="hidden text-xs p-2.5 rounded-lg font-medium"></div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Supabase Cloud-opslag (Gekoppeld)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Project: <code class="bg-slate-100 px-1 rounded">idsggfgwwtetwfmnixfa.supabase.co</code><br/>
+              Foto's worden automatisch opgeslagen in de Storage-bucket <code>werf-media</code> (geen 1 MB-limiet en geen tokenlimiet).
+            </p>
+          </div>
+          <span id="supabaseStatusText" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 shrink-0">Verbinden…</span>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button onclick="loadFromSupabase(true)" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-3 py-2 rounded-lg">
+            Ververs uit Supabase
+          </button>
+          <button onclick="syncLocalToSupabase()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-lg">
+            Push lokale punten naar Supabase
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <details>
+          <summary class="text-xs font-bold text-slate-700 cursor-pointer">Telegram Bot-instellingen &amp; Volledige JSON-backup</summary>
+          <div class="mt-3 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bot HTTP API Token</label>
+                <input type="text" id="tgToken" onchange="saveSettings()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Chat ID</label>
+                <input type="text" id="tgChatId" onchange="saveSettings()" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono" />
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+              <button onclick="exportBackupJSON()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-lg border border-slate-300">
+                Download Backup (.json)
+              </button>
+              <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs px-3 py-2 rounded-lg border border-slate-300 cursor-pointer">
+                Herstel Backup (.json)
+                <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: NIEUWE / BEWERK WERF -->
+  <div id="projectModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="projectModalTitle" class="text-base font-bold text-slate-900">Nieuwe Werf Aanmaken</h3>
+        <button onclick="closeModal('projectModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Naam van de werf *</label>
+          <input type="text" id="projNameInput" placeholder="bv. Renovatie Woning Ursel" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Werfadres</label>
+          <input type="text" id="projAddressInput" placeholder="Straat, huisnummer, postcode & gemeente" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Bouwheer</label>
+            <input type="text" id="projClientInput" placeholder="Jonathan Noë" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Architect / EPB</label>
+            <input type="text" id="projArchitectInput" placeholder="Naam architect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Hoofdaannemer</label>
+            <input type="text" id="projMainContractorInput" placeholder="Naam hoofdaannemer" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Onderaannemer(s)</label>
+            <input type="text" id="projSubContractorInput" placeholder="Naam onderaannemer" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Actieve bouwdisciplines op deze werf:</label>
+          <div id="modalProjectDisciplines" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+        </div>
+      </div>
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+        <button id="deleteProjectBtn" onclick="deleteCurrentProject()" class="hidden text-xs font-bold text-red-600 hover:underline">Werf verwijderen</button>
+        <div class="flex gap-2 ml-auto">
+          <button onclick="closeModal('projectModal')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Annuleren</button>
+          <button onclick="saveProjectModal()" class="px-4 py-2 text-xs font-bold text-white bg-slate-900 rounded-xl shadow">Werf Opslaan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: NIEUW GEBREK VASTLEGGEN -->
+  <div id="newDefectModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-5 space-y-3.5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">Nieuw Gebrek / Aandachtspunt Vastleggen</h3>
+        <button onclick="closeModal('newDefectModal')" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Bouwdiscipline</label>
+            <select id="ndDiscipline" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Ernstgradatie</label>
+            <select id="ndSeverity" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-semibold bg-white">
+              <option value="Normafwijking">Aandachtspunt / Normafwijking</option>
+              <option value="Ernstig">Ernstig / Structureel / Vocht / Veiligheid</option>
+              <option value="Esthetisch">Licht / Esthetisch</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Exacte locatie *</label>
+            <input type="text" id="ndLocation" placeholder="bv. Voorgevel rechts, raam living" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Meting / Tolerantie-overschrijding</label>
+            <input type="text" id="ndMeasurement" placeholder="bv. 11 mm op rei 2m (max 4 mm)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Norm / Regel van de kunst (optioneel)</label>
+          <input type="text" id="ndNorm" placeholder="bv. Buildwise TV 271 – Vlakheid metselwerk" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-slate-50" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Omschrijving van de vaststelling *</label>
+          <textarea id="ndDescription" rows="3" placeholder="Beschrijf duidelijk wat er fout is uitgevoerd en wat hersteld moet worden..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Foto's van de vaststelling (Voor-situatie)</label>
+          <div class="flex gap-2">
+            <label class="flex-1 bg-slate-900 text-white text-xs font-bold py-2.5 px-3 rounded-xl text-center cursor-pointer">
+              Camera (Maak foto)
+              <input type="file" accept="image/*" capture="environment" multiple onchange="handlePhotoUpload(event, 'newBefore')" class="hidden" />
+            </label>
+            <label class="flex-1 bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold py-2.5 px-3 rounded-xl text-center cursor-pointer">
+              Kies uit galerij
+              <input type="file" accept="image/*" multiple onchange="handlePhotoUpload(event, 'newBefore')" class="hidden" />
+            </label>
+          </div>
+          <div id="ndBeforePreview" class="grid grid-cols-3 gap-2 mt-2"></div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button onclick="closeModal('newDefectModal')" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl">Annuleren</button>
+        <button id="saveNewDefectBtn" onclick="saveNewDefect()" class="px-4 py-2 text-xs font-bold text-white bg-red-600 rounded-xl shadow">Punt Opslaan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: DETAIL-, HERSTEL- & AFTEKENPAGINA -->
+  <div id="defectDetailModal" class="hidden fixed inset-0 bg-slate-900/80 z-50 flex items-end sm:items-center justify-center p-0 sm:p-3">
+    <div class="bg-white w-full max-w-2xl rounded-t-2xl sm:rounded-2xl max-h-[95vh] overflow-y-auto p-4 sm:p-6 space-y-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
+            <span id="detNumberBadge" class="bg-slate-900 text-white text-xs font-bold px-2.5 py-0.5 rounded-md">Punt #1</span>
+            <span id="detDisciplineBadge" class="bg-slate-100 text-slate-700 text-xs font-semibold px-2.5 py-0.5 rounded-md">Gevel</span>
+            <span id="detSeverityBadge" class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-0.5 rounded-md">Normafwijking</span>
+          </div>
+          <h3 id="detTitle" class="text-base sm:text-lg font-bold text-slate-900">Locatie</h3>
+          <p id="detCreatedMeta" class="text-[11px] text-slate-500">Vastgesteld op ...</p>
+        </div>
+        <button onclick="closeModal('defectDetailModal')" class="text-slate-400 hover:text-slate-700 text-2xl font-bold px-2 leading-none">&times;</button>
+      </div>
+
+      <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">Huidige status van dit punt:</label>
+        <div class="grid grid-cols-3 gap-2 text-xs font-bold">
+          <button type="button" onclick="setDetailStatus('open')" id="detStatusBtn-open" class="py-2 px-2 rounded-lg border text-center">Openstaand</button>
+          <button type="button" onclick="setDetailStatus('in_progress')" id="detStatusBtn-in_progress" class="py-2 px-2 rounded-lg border text-center">In uitvoering</button>
+          <button type="button" onclick="setDetailStatus('resolved')" id="detStatusBtn-resolved" class="py-2 px-2 rounded-lg border text-center">Opgelost &amp; Akkoord</button>
+        </div>
+      </div>
+
+      <div id="detHistoryBox" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1.5">
+        <div class="text-xs font-bold text-amber-900">Historiek van eerdere herstellingen (Terugkerend gebrek)</div>
+        <div id="detHistoryList" class="text-xs text-amber-800 space-y-1"></div>
+      </div>
+
+      <div class="space-y-2 border-b border-slate-200 pb-4">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Oorspronkelijke Vaststelling</h4>
+          <button onclick="reopenResolvedDefect()" id="reopenDefectBtn" class="hidden text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg">
+            Probleem is teruggekeerd (Heropenen)
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div><span class="font-bold text-slate-600">Meting:</span> <span id="detMeasurement">-</span></div>
+          <div><span class="font-bold text-slate-600">Norm:</span> <span id="detNorm">-</span></div>
+          <div class="sm:col-span-2 pt-1 border-t border-slate-200/70">
+            <span class="font-bold text-slate-600 block mb-0.5">Omschrijving:</span>
+            <p id="detDescription" class="text-slate-800 whitespace-pre-line"></p>
+          </div>
+        </div>
+        <div>
+          <span class="block text-xs font-bold text-slate-600 mb-1">Foto's bij vaststelling (Voor):</span>
+          <div id="detBeforePhotos" class="grid grid-cols-3 gap-2"></div>
+        </div>
+      </div>
+
+      <div class="space-y-3 border-b border-slate-200 pb-4">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Herstelplan &amp; Effectieve Herstelling (Aannemer)</h4>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Voorgesteld herstelplan / Methode</label>
+          <textarea id="detRepairPlan" rows="2" placeholder="Hoe gaat de aannemer dit volgens de regels van de kunst herstellen?" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Notitie effectief uitgevoerde herstelling</label>
+            <textarea id="detRepairActual" rows="2" placeholder="Wat werd effectief uitgevoerd op de werf?" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Datum herstelling</label>
+            <input type="date" id="detRepairDate" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Foto's na herstelling (Bewijs uitvoering)</label>
+          <div class="flex gap-2">
+            <label class="flex-1 bg-emerald-700 text-white text-xs font-bold py-2 px-3 rounded-xl text-center cursor-pointer">
+              Camera (Na-foto)
+              <input type="file" accept="image/*" capture="environment" multiple onchange="handlePhotoUpload(event, 'detailAfter')" class="hidden" />
+            </label>
+            <label class="flex-1 bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold py-2 px-3 rounded-xl text-center cursor-pointer">
+              Galerij (Na-foto)
+              <input type="file" accept="image/*" multiple onchange="handlePhotoUpload(event, 'detailAfter')" class="hidden" />
+            </label>
+          </div>
+          <div id="detAfterPhotos" class="grid grid-cols-3 gap-2 mt-2"></div>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Controle &amp; Digitale Aftekening</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">Handtekening Aannemer</span>
+              <button type="button" onclick="clearSignature('contractor')" class="text-[11px] text-red-600 font-semibold">Wissen</button>
+            </div>
+            <input type="text" id="sigContractorName" placeholder="Naam aannemer / uitvoerder" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <canvas id="sigCanvasContractor" class="sig-pad"></canvas>
+            <p id="sigContractorMeta" class="text-[10px] text-slate-500">Nog niet ondertekend</p>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">Bouwheer / Architect</span>
+              <button type="button" onclick="clearSignature('client')" class="text-[11px] text-red-600 font-semibold">Wissen</button>
+            </div>
+            <input type="text" id="sigClientName" placeholder="Naam bouwheer / architect" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <canvas id="sigCanvasClient" class="sig-pad"></canvas>
+            <p id="sigClientMeta" class="text-[10px] text-slate-500">Nog niet ondertekend</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
+        <button onclick="deleteCurrentDefect()" class="text-xs font-bold text-red-600 hover:underline">Punt verwijderen</button>
+        <div class="flex gap-2 ml-auto">
+          <button onclick="exportSingleDefectPDF()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-bold text-xs px-3 py-2.5 rounded-xl">PDF Fiche</button>
+          <button id="saveDetailBtn" onclick="saveDefectDetail()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow">Wijzigingen Opslaan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SUPABASE CONFIGURATIE (PUBLISHABLE KEY – VEILIG VOOR FRONTEND)
+    // =========================================================================
+    const SUPABASE_URL = 'https://idsggfgwwtetwfmnixfa.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_364pxIwbr9fPmQSg1acT3w_yKVsuhh9';
+    const STORAGE_BUCKET = 'werf-media';
+
+    let sb = null;
+    try {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    } catch (e) {
+      console.error('Supabase init fout:', e);
+    }
+
+    // =========================================================================
+    // KENNISBANK: BOUWDISCIPLINES & CONTROLEPUNTEN
+    // =========================================================================
+    const DISCIPLINES = [
+      {
+        id: 'gevel',
+        name: 'Gevelmetselwerk & Spouw',
+        normRef: 'Buildwise TV 271 & TV 264',
+        items: [
+          { id: 'gev_1', title: 'Vlakheid gevelvlak (strijklicht)', method: 'Aluminium rei van 2 m horizontaal, verticaal en diagonaal tegen metselwerk plaatsen.', tolerance: 'Max. ± 4 mm op 2 m (gelijmd metselwerk: ± 1 à 2 mm).' },
+          { id: 'gev_2', title: 'Loodrechtheid hoeken & dagkanten', method: 'Lange waterpas of schietlood langs buitenhoeken en raamopeningen.', tolerance: 'Max. ± 8 mm per verdieping (3 m), max. ± 15 mm over totale hoogte.' },
+          { id: 'gev_3', title: 'Horizontaliteit lintvoegen', method: 'Laserlijn of pasdarm vergelijken links/rechts en boven/onder ramen.', tolerance: 'Max. ± 5 mm op 2 m en max. ± 15 mm op 10 m.' },
+          { id: 'gev_4', title: 'Regels van wildverband & voeguitkrabbing', method: 'Visuele controle op ritsen, vallende tanden en diepte uitgekrabde voegen.', tolerance: 'Max. 4-5 strekken / 2-3 koppen; geen verticale ritsen; voegen min. 10 mm diep uitgekrabd.' },
+          { id: 'gev_5', title: 'Spouwankers & druppelringen', method: 'Inspectie via open spouw/dakrand/raamopeningen op aantal, plaatsing en helling.', tolerance: 'Min. 4-5 ankers/m²; extra om de 30 cm langs ramen/hoeken; licht afhellend naar buiten met druppelring.' },
+          { id: 'gev_6', title: 'Spouwisolatie & vrije luchtspouw', method: 'Controle met zaklamp op aansluiting tegen binnenmuur en vrije spouw.', tolerance: 'Naadloos tegen binnenmuur; naden > 2 mm opgeschuimd/afgekleefd; min. 30 mm vrije luchtspouw zonder mortelbaarden.' },
+          { id: 'gev_7', title: 'Waterkeringen & open stootvoegen', method: 'Controleer DPC/EPDM boven maaiveld en boven elk raam + open stootvoegen.', tolerance: 'Overlap min. 10-15 cm verkleefd; min. 1 open stootvoeg per lopende meter (min. 2 boven ramen).' },
+          { id: 'gev_8', title: 'Uitzettingsvoegen (dilatatie)', method: 'Controleer verticale dilatatievoegen op mortelresten.', tolerance: 'Volledig mortelvrij over de volledige dikte van het buitenspouwblad.' }
+        ]
+      },
+      {
+        id: 'ramen',
+        name: 'Ramen & Buitenschrijnwerk',
+        normRef: 'Buildwise TV 188 & STS 52.0',
+        items: [
+          { id: 'ram_1', title: 'Loodrechte & waterpas plaatsing', method: 'Waterpas op stijlen en regels; diagonaalmeting op opengaande vleugels.', tolerance: 'Max. ± 1,5 mm/m (max. 3 mm totaal); vleugels mogen niet zelf open- of dichtvallen.' },
+          { id: 'ram_2', title: 'Lucht- en slagregendichtheid aansluiting', method: 'Inspectie van zwelbanden, luchtdichtingsfolie (binnen) en elastische kitvoeg (buiten).', tolerance: 'Ononderbroken luchtdichting aan binnenzijde; correcte rugvulling en kitvoeg zonder onderbrekingen buiten.' },
+          { id: 'ram_3', title: 'Dorpels & waterafvoer', method: 'Controleer kopschotten van dorpels, afwatering en ontwateringsgaatjes profiel.', tolerance: 'Dorpel hellend naar buiten (min. 5%); opstaande kopschotten waterdicht ingewerkt; ontwatering vrij.' },
+          { id: 'ram_4', title: 'Krasvrij glas & profielen', method: 'Inspectie op 2 m afstand bij normaal daglicht (zonder direct zonlicht).', tolerance: 'Geen storende krassen, deuken of beschadigde rubbers/beslag.' }
+        ]
+      },
+      {
+        id: 'vloer',
+        name: 'Vloerisolatie & Chape',
+        normRef: 'Buildwise TV 189 & TV 193',
+        items: [
+          { id: 'vlo_1', title: 'Uitvullaag & vlakheid ondergrond', method: 'Controleer of leidingen volledig uitgevuld zijn vóór plaatsing isolatieplaten.', tolerance: 'Vlakke draagkrachtige ondergrond zonder holtes onder harde isolatieplaten.' },
+          { id: 'vlo_2', title: 'Aansluiting vloerisolatie & randisolatie', method: 'Controleer naden tussen platen en plaatsing randisolatie langs alle muren.', tolerance: 'Platen strak geschrankt; randisolatie ononderbroken (min. 5-8 mm) tot boven afgewerkte vloerpas.' },
+          { id: 'vlo_3', title: 'Vlakheid dekvloer (chape)', method: 'Rei van 2 m en pasdarm/laser over de chape.', tolerance: 'Normale vlakheid: max. ± 5 mm op 2 m; verhoogde vlakheid (parket/grote tegels): max. ± 3 mm op 2 m.' },
+          { id: 'vlo_4', title: 'Uitzettingsvoegen chape & vloerverwarming', method: 'Controleer dilatatievoegen aan deuropeningen en velden > 40 m² (of > 8 m lengte).', tolerance: 'Verplichte uitzettingsvoegen met mantelbuizen rond vloerverwarmingsleidingen.' }
+        ]
+      },
+      {
+        id: 'elek',
+        name: 'Elektriciteit & Domotica',
+        normRef: 'AREI (Boek 1)',
+        items: [
+          { id: 'ele_1', title: 'Inbouwdozen & leidingtrajecten', method: 'Waterpas op meervoudige inbouwdozen; controleer verticale/horizontale sleuven.', tolerance: 'Dozen op gelijke hoogte en vlak met pleisterwerk; enkel verticale of horizontale leidingtracés.' },
+          { id: 'ele_2', title: 'Differentieelbeveiliging & zekeringkast', method: 'Controleer 300 mA hoofddiff. en 30 mA voor vochtige ruimtes/wasmachine/vaatwasser.', tolerance: 'Conform AREI; min. 20% reserveruimte in bord; correcte draadsecties (1,5 mm² verlichting / 2,5 mm² stopcontacten).' },
+          { id: 'ele_3', title: 'Aarding & equipotentiaalverbindingen', method: 'Controleer aardingsonderbreker, bad/douche, water- en gasleidingen en metalen collectoren.', tolerance: 'Spreidingsweerstand < 30 Ohm; hoofd- en bijkomende equipotentiaalverbindingen aangesloten.' },
+          { id: 'ele_4', title: 'Eéndraad- en situatieschema’s', method: 'Vergelijk schema’s met effectieve kringen in het verdeelbord.', tolerance: 'Volledig overeenstemmend en ondertekend voor AREI-keuring.' }
+        ]
+      },
+      {
+        id: 'sanitair',
+        name: 'Sanitair & Verwarming',
+        normRef: 'Buildwise TV 207 & Belgaqua',
+        items: [
+          { id: 'san_1', title: 'Druktest & dichtheid leidingen', method: 'Manometercontrole op collectoren en perskoppelingen vóór dichtmaken.', tolerance: 'Geen drukverlies onder proefdruk; elke perskoppeling gecontroleerd.' },
+          { id: 'san_2', title: 'Afvoerleidingen & afschot', method: 'Waterpas op afvoerbuizen en controle op beluchting/ontluchting.', tolerance: 'Afschot tussen 1 cm/m en 2 cm/m (1% à 2%); geen tegenschot of scherpe 90° bochten.' },
+          { id: 'san_3', title: 'Inbouwdozen kraanwerk & hang-WC', method: 'Waterpas en dieptemeting t.o.v. afgewerkte tegelpas.', tolerance: 'Hart-op-hart exact 150 mm (douche/bad); inbouwboxen exact op juiste inbouwdiepte.' },
+          { id: 'san_4', title: 'Terugstroombeveiliging (Belgaqua)', method: 'Controleer keerkleppen bij vulkraan CV, buitenkranen en regenwater.', tolerance: 'Strikte scheiding stadswater en regenwater zonder terugstroomrisico.' }
+        ]
+      },
+      {
+        id: 'ventilatie',
+        name: 'Ventilatie (Systeem C / D)',
+        normRef: 'NBN D50-001 & EPB',
+        items: [
+          { id: 'ven_1', title: 'Luchtdichtheid & ophanging kanalen', method: 'Inspectie van verbindingen (rubbers/tape) en beugeling van kanalen.', tolerance: 'Luchtdichte koppelingen; geen doorhangende flexibels of geknikte kanalen.' },
+          { id: 'ven_2', title: 'Geluidempers & overspraak', method: 'Controleer plaatsing geluiddempers tussen unit en verdeelboxen/kamers.', tolerance: 'Voldoende demping; geen directe kortsluiting van geluid tussen slaapkamers.' },
+          { id: 'ven_3', title: 'Condensafvoer & dakdoorvoeren', method: 'Controleer sifon op condensafvoer D-unit en luchtdichte damprem rond dakdoorvoer.', tolerance: 'Sifon met voldoende waterslot; geïsoleerde kanalen tussen unit en dak/gevel.' },
+          { id: 'ven_4', title: 'Inregeling debieten & doorstroomopeningen', method: 'Controleer spleten onder binnendeuren en inregelrapport.', tolerance: 'Min. 70 cm² (10 mm spleet) onder binnendeuren; gemeten debieten conform EPB.' }
+        ]
+      },
+      {
+        id: 'ruwbouw_dak',
+        name: 'Ruwbouw, Dak & Algemeen',
+        normRef: 'Buildwise TV 244 & TV 251',
+        items: [
+          { id: 'dak_1', title: 'Onderdak & luchtdicht dampscherm', method: 'Controleer overlappingen, tape en aansluiting op muren/dakramen.', tolerance: 'Wind- en waterdicht onderdak; 100% luchtdicht afgekleefd dampscherm aan warme zijde.' },
+          { id: 'dak_2', title: 'Platte daken: afschot & opstanden', method: 'Controleer plasvorming, dakrandprofielen en opstandhoogte EPDM/bitumen.', tolerance: 'Voldoende afschot (min. 1,5 à 2%); opstanden min. 15 cm boven afgewerkt dakvlak.' },
+          { id: 'dak_3', title: 'Koudebruggen & bouwknopen', method: 'Controleer aansluiting dakisolatie op spouwisolatie en kimblokken onderaan.', tolerance: 'Ononderbroken isolatieschil zonder thermische bruggen.' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // APPLICATIESTATUS & LOKALE BACKUP-CACHE
+    // =========================================================================
+    const STORAGE_KEY = 'werfcontrole_supabase_cache_v1';
+    const DEFAULT_TG_TOKEN = '8983974392:AAHDeH9qaAVobc9ahE0zEF8fF6F0-VoroFY';
+    const DEFAULT_TG_CHAT_ID = '8713811547';
+
+    let appState = {
+      activeProjectId: null,
+      projects: [],
+      settings: {
+        tgToken: DEFAULT_TG_TOKEN,
+        tgChatId: DEFAULT_TG_CHAT_ID
+      }
+    };
+
+    let currentStatusFilter = 'open_group';
+    let editingProjectId = null;
+    let tempNewBeforePhotos = [];
+    let currentDetailDefectId = null;
+    let tempDetailStatus = 'open';
+    let tempDetailAfterPhotos = [];
+    let sigPads = {};
+    let isCloudConnected = false;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadLocalCache();
+      document.getElementById('tgToken').value = appState.settings.tgToken || DEFAULT_TG_TOKEN;
+      document.getElementById('tgChatId').value = appState.settings.tgChatId || DEFAULT_TG_CHAT_ID;
+      initSignaturePads();
+      refreshAllViews();
+      await loadFromSupabase(false);
+    });
+
+    function showNotice(msg, type = 'info') {
+      const el = document.getElementById('saveNotice');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (type === 'success') el.className = 'fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold bg-emerald-50 text-emerald-900 border-emerald-300';
+      else if (type === 'error') el.className = 'fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold bg-red-50 text-red-900 border-red-300';
+      else el.className = 'fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-[60] shadow-lg border rounded-lg px-3 py-2 text-sm font-semibold bg-slate-900 text-white border-slate-700';
+      clearTimeout(window._noticeTimer);
+      window._noticeTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function setCloudStatus(ok, label) {
+      isCloudConnected = ok;
+      const badge = document.getElementById('cloudStatusBadge');
+      const txt = document.getElementById('supabaseStatusText');
+      if (ok) {
+        badge.textContent = label || 'Supabase Live';
+        badge.className = 'cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0';
+        txt.textContent = 'Verbonden (Live)';
+        txt.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 shrink-0';
+      } else {
+        badge.textContent = label || 'Offline / Lokaal';
+        badge.className = 'cursor-pointer text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0';
+        txt.textContent = label || 'Geen verbinding';
+        txt.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 shrink-0';
+      }
+    }
+
+    function loadLocalCache() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = { ...appState, ...parsed, settings: { ...appState.settings, ...(parsed.settings || {}) } };
+        }
+      } catch (e) {}
+      ensureDefaultProject();
+    }
+
+    function saveLocalCache() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {}
+    }
+
+    function ensureDefaultProject() {
+      if (!appState.projects || appState.projects.length === 0) {
+        const p = {
+          id: 'werf_' + Date.now(),
+          name: 'Woning Ursel – Gevel & Renovatie',
+          address: 'Ursel, België',
+          client: 'Jonathan Noë',
+          architect: '',
+          mainContractor: '',
+          subContractor: '',
+          activeDisciplines: ['gevel'],
+          checklistStatus: {},
+          checklistNotes: {},
+          defects: [],
+          updatedAt: new Date().toISOString()
+        };
+        appState.projects = [p];
+        appState.activeProjectId = p.id;
+      } else if (!appState.projects.some(p => p.id === appState.activeProjectId)) {
+        appState.activeProjectId = appState.projects[0].id;
+      }
+    }
+
+    function getActiveProject() {
+      return appState.projects.find(p => p.id === appState.activeProjectId) || appState.projects[0];
+    }
+
+    // =========================================================================
+    // SUPABASE MAPPERS & STORAGE UPLOAD
+    // =========================================================================
+    function mapProjectFromDb(row, defectsForProject = []) {
+      return {
+        id: row.id,
+        name: row.name,
+        address: row.address || '',
+        client: row.client || '',
+        architect: row.architect || '',
+        mainContractor: row.main_contractor || '',
+        subContractor: row.sub_contractor || '',
+        activeDisciplines: row.active_disciplines || ['gevel'],
+        checklistStatus: row.checklist_status || {},
+        checklistNotes: row.checklist_notes || {},
+        defects: defectsForProject,
+        updatedAt: row.updated_at || new Date().toISOString()
+      };
+    }
+
+    function mapProjectToDb(p) {
+      return {
+        id: p.id,
+        name: p.name,
+        address: p.address || '',
+        client: p.client || '',
+        architect: p.architect || '',
+        main_contractor: p.mainContractor || '',
+        sub_contractor: p.subContractor || '',
+        active_disciplines: p.activeDisciplines || ['gevel'],
+        checklist_status: p.checklistStatus || {},
+        checklist_notes: p.checklistNotes || {},
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    function mapDefectFromDb(row) {
+      return {
+        id: row.id,
+        number: row.number,
+        status: row.status || 'open',
+        disciplineId: row.discipline_id || 'gevel',
+        severity: row.severity || 'Normafwijking',
+        location: row.location || '',
+        measurement: row.measurement || '',
+        norm: row.norm || '',
+        description: row.description || '',
+        beforePhotos: row.before_photos || [],
+        afterPhotos: row.after_photos || [],
+        repairPlan: row.repair_plan || '',
+        repairActual: row.repair_actual || '',
+        repairDate: row.repair_date || '',
+        contractorName: row.contractor_name || '',
+        contractorSigData: row.contractor_sig_url || '',
+        contractorSigAt: row.contractor_sig_at || '',
+        clientName: row.client_name || '',
+        clientSigData: row.client_sig_url || '',
+        clientSigAt: row.client_sig_at || '',
+        history: row.history || [],
+        createdAt: row.created_at || new Date().toISOString(),
+        updatedAt: row.updated_at || new Date().toISOString()
+      };
+    }
+
+    function mapDefectToDb(projectId, d) {
+      return {
+        id: d.id,
+        project_id: projectId,
+        number: d.number,
+        status: d.status || 'open',
+        discipline_id: d.disciplineId || 'gevel',
+        severity: d.severity || 'Normafwijking',
+        location: d.location || '',
+        measurement: d.measurement || '',
+        norm: d.norm || '',
+        description: d.description || '',
+        before_photos: d.beforePhotos || [],
+        after_photos: d.afterPhotos || [],
+        repair_plan: d.repairPlan || '',
+        repair_actual: d.repairActual || '',
+        repair_date: d.repairDate || '',
+        contractor_name: d.contractorName || '',
+        contractor_sig_url: d.contractorSigData || '',
+        contractor_sig_at: d.contractorSigAt || '',
+        client_name: d.clientName || '',
+        client_sig_url: d.clientSigData || '',
+        client_sig_at: d.clientSigAt || '',
+        history: d.history || [],
+        updated_at: new Date().toISOString()
+      };
+    }
+
+    async function dataUrlToBlob(dataUrl) {
+      const res = await fetch(dataUrl);
+      return await res.blob();
+    }
+
+    async function uploadMediaIfDataUrl(dataUrlOrUrl, pathPrefix) {
+      if (!dataUrlOrUrl || !dataUrlOrUrl.startsWith('data:')) return dataUrlOrUrl;
+      if (!sb) return dataUrlOrUrl;
+      const isPng = dataUrlOrUrl.startsWith('data:image/png');
+      const ext = isPng ? 'png' : 'jpg';
+      const contentType = isPng ? 'image/png' : 'image/jpeg';
+      const filePath = `${pathPrefix}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const blob = await dataUrlToBlob(dataUrlOrUrl);
+      const { error } = await sb.storage.from(STORAGE_BUCKET).upload(filePath, blob, { contentType, upsert: true });
+      if (error) throw error;
+      const { data } = sb.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+      return data.publicUrl;
+    }
+
+    async function loadFromSupabase(showToast = false) {
+      if (!sb) return;
+      try {
+        const { data: projRows, error: pErr } = await sb.from('projects').select('*').order('updated_at', { ascending: false });
+        if (pErr) throw pErr;
+        const { data: defRows, error: dErr } = await sb.from('defects').select('*').order('number', { ascending: false });
+        if (dErr) throw dErr;
+
+        setCloudStatus(true, 'Supabase Live');
+
+        if (projRows && projRows.length > 0) {
+          appState.projects = projRows.map(pr => {
+            const pts = (defRows || []).filter(dr => dr.project_id === pr.id).map(mapDefectFromDb);
+            return mapProjectFromDb(pr, pts);
+          });
+          ensureDefaultProject();
+          saveLocalCache();
+          refreshAllViews();
+          if (showToast) showNotice('Gegevens ververst uit Supabase.', 'success');
+        } else {
+          // Eerste keer: zet standaard werf in Supabase
+          await upsertProjectToCloud(getActiveProject());
+          if (showToast) showNotice('Verbonden met Supabase (eerste werf aangemaakt).', 'success');
+        }
+      } catch (err) {
+        console.error('Supabase laad-fout:', err);
+        setCloudStatus(false, 'Offline / Lokaal');
+        if (showToast) showNotice(`Supabase fout: ${err.message}`, 'error');
+      }
+    }
+
+    async function upsertProjectToCloud(proj) {
+      if (!sb || !proj) return;
+      const { error } = await sb.from('projects').upsert(mapProjectToDb(proj));
+      if (error) throw error;
+      setCloudStatus(true, 'Supabase Live');
+    }
+
+    async function upsertDefectToCloud(projectId, defect) {
+      if (!sb || !defect) return defect;
+      // Upload eventuele nieuwe data-URL foto's & handtekeningen naar Storage
+      const beforeUploaded = [];
+      for (const img of (defect.beforePhotos || [])) {
+        beforeUploaded.push(await uploadMediaIfDataUrl(img, `${projectId}/${defect.id}/before`));
+      }
+      const afterUploaded = [];
+      for (const img of (defect.afterPhotos || [])) {
+        afterUploaded.push(await uploadMediaIfDataUrl(img, `${projectId}/${defect.id}/after`));
+      }
+      defect.beforePhotos = beforeUploaded;
+      defect.afterPhotos = afterUploaded;
+      if (defect.contractorSigData) {
+        defect.contractorSigData = await uploadMediaIfDataUrl(defect.contractorSigData, `${projectId}/${defect.id}/sig_contractor`);
+      }
+      if (defect.clientSigData) {
+        defect.clientSigData = await uploadMediaIfDataUrl(defect.clientSigData, `${projectId}/${defect.id}/sig_client`);
+      }
+
+      const { error } = await sb.from('defects').upsert(mapDefectToDb(projectId, defect));
+      if (error) throw error;
+      setCloudStatus(true, 'Supabase Live');
+      return defect;
+    }
+
+    async function syncLocalToSupabase() {
+      showNotice('Bezig met uploaden naar Supabase…', 'info');
+      try {
+        for (const p of appState.projects) {
+          await upsertProjectToCloud(p);
+          for (const d of (p.defects || [])) {
+            await upsertDefectToCloud(p.id, d);
+          }
+        }
+        saveLocalCache();
+        refreshAllViews();
+        showNotice('Alle lokale werven en punten staan in Supabase!', 'success');
+      } catch (err) {
+        showNotice(`Sync mislukt: ${err.message}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // MULTI-WERF BEHEER
+    // =========================================================================
+    function renderProjectSelector() {
+      const sel = document.getElementById('projectSelector');
+      sel.innerHTML = appState.projects.map(p => {
+        const openCount = (p.defects || []).filter(d => d.status !== 'resolved').length;
+        return `<option value="${p.id}" ${p.id === appState.activeProjectId ? 'selected' : ''}>${escapeHtml(p.name)} (${openCount} open)</option>`;
+      }).join('');
+
+      const proj = getActiveProject();
+      const defects = proj.defects || [];
+      const openCnt = defects.filter(d => d.status === 'open').length;
+      const progCnt = defects.filter(d => d.status === 'in_progress').length;
+      const resCnt = defects.filter(d => d.status === 'resolved').length;
+      const total = defects.length;
+      const pct = total === 0 ? 100 : Math.round((resCnt / total) * 100);
+
+      document.getElementById('statOpen').textContent = openCnt;
+      document.getElementById('statProgress').textContent = progCnt;
+      document.getElementById('statResolved').textContent = resCnt;
+      document.getElementById('progressBarFill').style.width = pct + '%';
+      document.getElementById('progressPercent').textContent = pct + '%';
+
+      document.getElementById('badgeExportOpen').textContent = openCnt + progCnt;
+      document.getElementById('badgeExportResolved').textContent = resCnt;
+      document.getElementById('badgeExportAll').textContent = total;
+    }
+
+    function selectProject(projectId) {
+      appState.activeProjectId = projectId;
+      saveLocalCache();
+      refreshAllViews();
+    }
+
+    function openNewProjectModal() {
+      editingProjectId = null;
+      document.getElementById('projectModalTitle').textContent = 'Nieuwe Werf Aanmaken';
+      document.getElementById('projNameInput').value = '';
+      document.getElementById('projAddressInput').value = '';
+      document.getElementById('projClientInput').value = 'Jonathan Noë';
+      document.getElementById('projArchitectInput').value = '';
+      document.getElementById('projMainContractorInput').value = '';
+      document.getElementById('projSubContractorInput').value = '';
+      document.getElementById('deleteProjectBtn').classList.add('hidden');
+      renderModalDisciplineCheckboxes(['gevel']);
+      openModal('projectModal');
+    }
+
+    function openEditProjectModal() {
+      const proj = getActiveProject();
+      editingProjectId = proj.id;
+      document.getElementById('projectModalTitle').textContent = 'Werfgegevens & Disciplines Bewerken';
+      document.getElementById('projNameInput').value = proj.name || '';
+      document.getElementById('projAddressInput').value = proj.address || '';
+      document.getElementById('projClientInput').value = proj.client || '';
+      document.getElementById('projArchitectInput').value = proj.architect || '';
+      document.getElementById('projMainContractorInput').value = proj.mainContractor || '';
+      document.getElementById('projSubContractorInput').value = proj.subContractor || '';
+      document.getElementById('deleteProjectBtn').classList.toggle('hidden', appState.projects.length <= 1);
+      renderModalDisciplineCheckboxes(proj.activeDisciplines || ['gevel']);
+      openModal('projectModal');
+    }
+
+    function renderModalDisciplineCheckboxes(selectedIds) {
+      document.getElementById('modalProjectDisciplines').innerHTML = DISCIPLINES.map(d => `
+        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold cursor-pointer">
+          <input type="checkbox" value="${d.id}" class="proj-disc-cb rounded text-amber-600" ${selectedIds.includes(d.id) ? 'checked' : ''} />
+          <span>${d.name}</span>
+        </label>
+      `).join('');
+    }
+
+    async function saveProjectModal() {
+      const name = document.getElementById('projNameInput').value.trim();
+      if (!name) return alert('Geef een naam op voor de werf.');
+      const selectedDiscs = Array.from(document.querySelectorAll('.proj-disc-cb:checked')).map(cb => cb.value);
+      if (selectedDiscs.length === 0) selectedDiscs.push('gevel');
+
+      let proj;
+      if (editingProjectId) {
+        proj = appState.projects.find(p => p.id === editingProjectId);
+        proj.name = name;
+        proj.address = document.getElementById('projAddressInput').value.trim();
+        proj.client = document.getElementById('projClientInput').value.trim();
+        proj.architect = document.getElementById('projArchitectInput').value.trim();
+        proj.mainContractor = document.getElementById('projMainContractorInput').value.trim();
+        proj.subContractor = document.getElementById('projSubContractorInput').value.trim();
+        proj.activeDisciplines = selectedDiscs;
+        proj.updatedAt = new Date().toISOString();
+      } else {
+        proj = {
+          id: 'werf_' + Date.now(),
+          name,
+          address: document.getElementById('projAddressInput').value.trim(),
+          client: document.getElementById('projClientInput').value.trim(),
+          architect: document.getElementById('projArchitectInput').value.trim(),
+          mainContractor: document.getElementById('projMainContractorInput').value.trim(),
+          subContractor: document.getElementById('projSubContractorInput').value.trim(),
+          activeDisciplines: selectedDiscs,
+          checklistStatus: {},
+          checklistNotes: {},
+          defects: [],
+          updatedAt: new Date().toISOString()
+        };
+        appState.projects.push(proj);
+        appState.activeProjectId = proj.id;
+      }
+
+      saveLocalCache();
+      closeModal('projectModal');
+      refreshAllViews();
+
+      try {
+        await upsertProjectToCloud(proj);
+        showNotice('Werf opgeslagen in Supabase.', 'success');
+      } catch (err) {
+        showNotice(`Lokaal opgeslagen (Supabase fout: ${err.message})`, 'error');
+      }
+    }
+
+    async function deleteCurrentProject() {
+      if (appState.projects.length <= 1) return;
+      const proj = getActiveProject();
+      if (!confirm(`Weet je zeker dat je "${proj.name}" en alle bijhorende punten wilt verwijderen?`)) return;
+      const deletedId = proj.id;
+      appState.projects = appState.projects.filter(p => p.id !== deletedId);
+      appState.activeProjectId = appState.projects[0].id;
+      saveLocalCache();
+      closeModal('projectModal');
+      refreshAllViews();
+      if (sb) {
+        await sb.from('projects').delete().eq('id', deletedId);
+      }
+      showNotice('Werf verwijderd.', 'success');
+    }
+
+    // =========================================================================
+    // TAB 1: OPENSTAAND & ARCHIEF
+    // =========================================================================
+    function setStatusFilter(filter) {
+      currentStatusFilter = filter;
+      ['open_group', 'in_progress', 'resolved', 'all'].forEach(f => {
+        document.getElementById('flt-' + f).className = f === filter
+          ? 'py-1.5 rounded-lg bg-white text-slate-900 shadow-sm'
+          : 'py-1.5 rounded-lg text-slate-600';
+      });
+      renderDefectsList();
+    }
+
+    function renderDefectsList() {
+      const proj = getActiveProject();
+      const defects = proj.defects || [];
+      document.getElementById('cnt-open_group').textContent = defects.filter(d => d.status !== 'resolved').length;
+      document.getElementById('cnt-in_progress').textContent = defects.filter(d => d.status === 'in_progress').length;
+      document.getElementById('cnt-resolved').textContent = defects.filter(d => d.status === 'resolved').length;
+      document.getElementById('cnt-all').textContent = defects.length;
+
+      const discSelect = document.getElementById('disciplineFilterSelect');
+      const prevDisc = discSelect.value;
+      discSelect.innerHTML = `<option value="all">Alle bouwdisciplines (${defects.length})</option>` +
+        DISCIPLINES.map(d => `<option value="${d.id}">${d.name} (${defects.filter(x => x.disciplineId === d.id).length})</option>`).join('');
+      if ([...discSelect.options].some(o => o.value === prevDisc)) discSelect.value = prevDisc;
+
+      document.getElementById('exportDisciplineSelect').innerHTML =
+        `<option value="all">Alle disciplines van de werf</option>` +
+        DISCIPLINES.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+
+      const search = (document.getElementById('searchDefectInput').value || '').toLowerCase();
+      const filtered = defects.filter(d => {
+        if (currentStatusFilter === 'open_group' && d.status === 'resolved') return false;
+        if (currentStatusFilter === 'in_progress' && d.status !== 'in_progress') return false;
+        if (currentStatusFilter === 'resolved' && d.status !== 'resolved') return false;
+        if (discSelect.value !== 'all' && d.disciplineId !== discSelect.value) return false;
+        if (search && !`${d.location} ${d.description} ${d.norm} ${d.measurement} #${d.number}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      const container = document.getElementById('defectsListContainer');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-slate-500 space-y-2"><p class="text-sm font-bold text-slate-700">Geen punten in deze selectie</p><p class="text-xs">Gebruik "+ Nieuw Gebrek Vastleggen" of ga naar tabblad "2. Rondgang & Normen".</p></div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(d => {
+        const discObj = DISCIPLINES.find(x => x.id === d.disciplineId);
+        const discName = discObj ? discObj.name : d.disciplineId;
+        let statusBadge = `<span class="bg-red-100 text-red-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Openstaand</span>`;
+        if (d.status === 'in_progress') statusBadge = `<span class="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">In uitvoering</span>`;
+        if (d.status === 'resolved') statusBadge = `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Opgelost</span>`;
+        const thumb = (d.beforePhotos && d.beforePhotos[0]) || (d.afterPhotos && d.afterPhotos[0]);
+        return `
+          <div onclick="openDefectDetail('${d.id}')" class="bg-white hover:border-amber-400 transition cursor-pointer rounded-xl p-3.5 shadow-sm border border-slate-200 flex gap-3">
+            ${thumb ? `<img src="${escapeHtml(thumb)}" loading="lazy" class="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-lg border border-slate-200 shrink-0" />` : `<div class="w-16 h-16 sm:w-20 sm:h-20 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-[10px] text-slate-400 font-bold shrink-0">Geen foto</div>`}
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="text-xs font-extrabold text-slate-900">#${d.number}</span>
+                ${statusBadge}
+                <span class="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded">${escapeHtml(discName)}</span>
+                ${d.history && d.history.length ? `<span class="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Teruggekeerd (${d.history.length}x)</span>` : ''}
+              </div>
+              <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(d.location)}</h3>
+              <p class="text-xs text-slate-600 line-clamp-2 mt-0.5">${escapeHtml(d.description)}</p>
+              <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500">
+                <span>${formatDateNL(d.createdAt)} ${d.repairDate ? ' &bull; Hersteld: ' + escapeHtml(d.repairDate) : ''}</span>
+                <div class="flex items-center gap-1.5 font-semibold">
+                  <span class="${d.contractorSigData ? 'text-emerald-700' : 'text-slate-400'}">Aannemer ${d.contractorSigData ? '✓' : '○'}</span>
+                  <span class="${d.clientSigData ? 'text-emerald-700' : 'text-slate-400'}">Bouwheer/Arch. ${d.clientSigData ? '✓' : '○'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // TAB 2: CHECKLIST
+    // =========================================================================
+    function renderChecklistView() {
+      const proj = getActiveProject();
+      const activeIds = proj.activeDisciplines || ['gevel'];
+      document.getElementById('checklistDisciplineChips').innerHTML = DISCIPLINES.map(d => {
+        const isActive = activeIds.includes(d.id);
+        return `<button onclick="toggleProjectDiscipline('${d.id}')" class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${isActive ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-600 border-slate-200'}">${isActive ? '✓ ' : '+ '}${d.name}</button>`;
+      }).join('');
+
+      document.getElementById('checklistContainer').innerHTML = DISCIPLINES.filter(d => activeIds.includes(d.id)).map(disc => `
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between">
+            <h3 class="text-xs sm:text-sm font-bold">${disc.name}</h3>
+            <span class="text-[10px] font-semibold bg-slate-700 text-amber-300 px-2 py-0.5 rounded">${disc.normRef}</span>
+          </div>
+          <div>
+            ${disc.items.map(item => {
+              const st = (proj.checklistStatus || {})[item.id] || '';
+              const note = (proj.checklistNotes || {})[item.id] || '';
+              return `
+                <div class="p-3.5 border-t border-slate-100 space-y-2 ${st === 'defect' ? 'bg-red-50/40' : st === 'ok' ? 'bg-emerald-50/30' : ''}">
+                  <div>
+                    <h4 class="text-xs sm:text-sm font-bold text-slate-900">${item.title}</h4>
+                    <p class="text-[11px] text-slate-600 mt-0.5"><span class="font-bold text-slate-700">Controle:</span> ${item.method}</p>
+                    <p class="text-[11px] text-amber-900 bg-amber-50 border border-amber-200/80 rounded px-2 py-1 mt-1"><span class="font-bold">Norm / Tolerantie:</span> ${item.tolerance}</p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    <button onclick="setChecklistItemStatus('${item.id}', 'ok')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${st === 'ok' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}">Conform</button>
+                    <button onclick="reportDefectFromChecklist('${disc.id}', '${item.id}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${st === 'defect' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-red-700 border-red-300'}">+ Gebrek vastleggen</button>
+                    <button onclick="setChecklistItemStatus('${item.id}', 'na')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${st === 'na' ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-500 border-slate-200'}">N.v.t.</button>
+                    <input type="text" value="${escapeHtml(note)}" onchange="saveChecklistNote('${item.id}', this.value)" placeholder="Snelle werfnotitie..." class="flex-1 min-w-[140px] border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function toggleProjectDiscipline(discId) {
+      const proj = getActiveProject();
+      const set = new Set(proj.activeDisciplines || []);
+      if (set.has(discId)) { if (set.size > 1) set.delete(discId); } else set.add(discId);
+      proj.activeDisciplines = Array.from(set);
+      saveLocalCache();
+      renderChecklistView();
+      try { await upsertProjectToCloud(proj); } catch (e) {}
+    }
+
+    async function toggleAllProjectDisciplines() {
+      const proj = getActiveProject();
+      proj.activeDisciplines = (proj.activeDisciplines || []).length === DISCIPLINES.length ? ['gevel'] : DISCIPLINES.map(d => d.id);
+      saveLocalCache();
+      renderChecklistView();
+      try { await upsertProjectToCloud(proj); } catch (e) {}
+    }
+
+    async function setChecklistItemStatus(itemId, status) {
+      const proj = getActiveProject();
+      if (!proj.checklistStatus) proj.checklistStatus = {};
+      proj.checklistStatus[itemId] = proj.checklistStatus[itemId] === status ? '' : status;
+      saveLocalCache();
+      renderChecklistView();
+      try { await upsertProjectToCloud(proj); } catch (e) {}
+    }
+
+    async function saveChecklistNote(itemId, val) {
+      const proj = getActiveProject();
+      if (!proj.checklistNotes) proj.checklistNotes = {};
+      proj.checklistNotes[itemId] = val;
+      saveLocalCache();
+      try { await upsertProjectToCloud(proj); } catch (e) {}
+    }
+
+    function reportDefectFromChecklist(discId, itemId) {
+      setChecklistItemStatus(itemId, 'defect');
+      const disc = DISCIPLINES.find(d => d.id === discId);
+      const item = disc ? disc.items.find(i => i.id === itemId) : null;
+      openNewDefectModal({
+        disciplineId: discId,
+        norm: disc ? `${disc.normRef} – ${item ? item.title : ''}` : '',
+        description: item ? `Afwijking vastgesteld op "${item.title}" (Norm: ${item.tolerance}). ` : ''
+      });
+    }
+
+    // =========================================================================
+    // NIEUW GEBREK & FOTO-COMPRESSIE
+    // =========================================================================
+    function openNewDefectModal(prefill = {}) {
+      const proj = getActiveProject();
+      const sel = document.getElementById('ndDiscipline');
+      sel.innerHTML = DISCIPLINES.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      sel.value = prefill.disciplineId || (proj.activeDisciplines && proj.activeDisciplines[0]) || 'gevel';
+      document.getElementById('ndSeverity').value = 'Normafwijking';
+      document.getElementById('ndLocation').value = prefill.location || '';
+      document.getElementById('ndMeasurement').value = prefill.measurement || '';
+      document.getElementById('ndNorm').value = prefill.norm || '';
+      document.getElementById('ndDescription').value = prefill.description || '';
+      tempNewBeforePhotos = [];
+      renderPhotoGrid('ndBeforePreview', tempNewBeforePhotos, 'newBefore');
+      openModal('newDefectModal');
+    }
+
+    async function saveNewDefect() {
+      const location = document.getElementById('ndLocation').value.trim();
+      const description = document.getElementById('ndDescription').value.trim();
+      if (!location || !description) return alert('Vul minstens de locatie en omschrijving in.');
+
+      const btn = document.getElementById('saveNewDefectBtn');
+      btn.disabled = true;
+      btn.textContent = 'Opslaan…';
+
+      const proj = getActiveProject();
+      if (!proj.defects) proj.defects = [];
+      const nextNum = proj.defects.reduce((max, d) => Math.max(max, d.number || 0), 0) + 1;
+
+      const defect = {
+        id: 'pt_' + Date.now(),
+        number: nextNum,
+        status: 'open',
+        disciplineId: document.getElementById('ndDiscipline').value,
+        severity: document.getElementById('ndSeverity').value,
+        location,
+        measurement: document.getElementById('ndMeasurement').value.trim(),
+        norm: document.getElementById('ndNorm').value.trim(),
+        description,
+        beforePhotos: [...tempNewBeforePhotos],
+        afterPhotos: [],
+        repairPlan: '',
+        repairActual: '',
+        repairDate: '',
+        contractorName: proj.subContractor || proj.mainContractor || '',
+        contractorSigData: '',
+        contractorSigAt: '',
+        clientName: proj.client || '',
+        clientSigData: '',
+        clientSigAt: '',
+        history: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      proj.defects.unshift(defect);
+      saveLocalCache();
+
+      try {
+        await upsertProjectToCloud(proj);
+        await upsertDefectToCloud(proj.id, defect);
+        saveLocalCache();
+        showNotice('Punt & foto’s opgeslagen in Supabase!', 'success');
+      } catch (err) {
+        showNotice(`Lokaal opgeslagen (Cloud fout: ${err.message})`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Punt Opslaan';
+        closeModal('newDefectModal');
+        refreshAllViews();
+      }
+    }
+
+    async function handlePhotoUpload(event, target) {
+      const files = Array.from(event.target.files || []);
+      for (const file of files) {
+        const compressed = await compressImage(file, 1000, 0.75);
+        if (target === 'newBefore') {
+          tempNewBeforePhotos.push(compressed);
+          renderPhotoGrid('ndBeforePreview', tempNewBeforePhotos, 'newBefore');
+        } else {
+          tempDetailAfterPhotos.push(compressed);
+          renderPhotoGrid('detAfterPhotos', tempDetailAfterPhotos, 'detailAfter');
+        }
+      }
+      event.target.value = '';
+    }
+
+    function compressImage(file, maxDim, quality) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderPhotoGrid(containerId, photosArr, contextType) {
+      const el = document.getElementById(containerId);
+      if (!photosArr || photosArr.length === 0) {
+        el.innerHTML = `<p class="col-span-3 text-[11px] text-slate-400 italic">Geen foto's toegevoegd.</p>`;
+        return;
+      }
+      el.innerHTML = photosArr.map((src, idx) => `
+        <div class="relative">
+          <img src="${escapeHtml(src)}" class="w-full h-24 object-cover rounded-lg border border-slate-200" />
+          ${contextType !== 'readonly' ? `<button type="button" onclick="removePhoto('${contextType}', ${idx})" class="absolute top-1 right-1 bg-red-600 text-white w-5 h-5 rounded-full text-xs font-bold leading-none">&times;</button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function removePhoto(contextType, idx) {
+      if (contextType === 'newBefore') {
+        tempNewBeforePhotos.splice(idx, 1);
+        renderPhotoGrid('ndBeforePreview', tempNewBeforePhotos, 'newBefore');
+      } else {
+        tempDetailAfterPhotos.splice(idx, 1);
+        renderPhotoGrid('detAfterPhotos', tempDetailAfterPhotos, 'detailAfter');
+      }
+    }
+
+    // =========================================================================
+    // DETAIL-, HERSTEL- & AFTEKENPAGINA
+    // =========================================================================
+    function openDefectDetail(defectId) {
+      const proj = getActiveProject();
+      const d = (proj.defects || []).find(x => x.id === defectId);
+      if (!d) return;
+      currentDetailDefectId = d.id;
+      const disc = DISCIPLINES.find(x => x.id === d.disciplineId);
+
+      document.getElementById('detNumberBadge').textContent = `Punt #${d.number}`;
+      document.getElementById('detDisciplineBadge').textContent = disc ? disc.name : d.disciplineId;
+      document.getElementById('detSeverityBadge').textContent = d.severity || 'Normafwijking';
+      document.getElementById('detTitle').textContent = d.location;
+      document.getElementById('detCreatedMeta').textContent = `Vastgesteld op ${formatDateNL(d.createdAt)}`;
+      document.getElementById('detMeasurement').textContent = d.measurement || 'Niet opgegeven';
+      document.getElementById('detNorm').textContent = d.norm || 'Regels van de kunst';
+      document.getElementById('detDescription').textContent = d.description;
+
+      setDetailStatus(d.status || 'open');
+      document.getElementById('reopenDefectBtn').classList.toggle('hidden', d.status !== 'resolved');
+
+      const histBox = document.getElementById('detHistoryBox');
+      if (d.history && d.history.length > 0) {
+        histBox.classList.remove('hidden');
+        document.getElementById('detHistoryList').innerHTML = d.history.map((h, i) => `
+          <div class="bg-white/80 p-2 rounded border border-amber-200">
+            <strong>Eerdere herstelling #${i + 1} (${escapeHtml(h.repairDate || 'datum onbekend')}):</strong> ${escapeHtml(h.repairActual || h.repairPlan || 'Geen notitie')}
+            <span class="block text-[10px] text-amber-700">Heropend op ${formatDateNL(h.reopenedAt)}</span>
+          </div>
+        `).join('');
+      } else histBox.classList.add('hidden');
+
+      renderPhotoGrid('detBeforePhotos', d.beforePhotos || [], 'readonly');
+      document.getElementById('detRepairPlan').value = d.repairPlan || '';
+      document.getElementById('detRepairActual').value = d.repairActual || '';
+      document.getElementById('detRepairDate').value = d.repairDate || '';
+      tempDetailAfterPhotos = [...(d.afterPhotos || [])];
+      renderPhotoGrid('detAfterPhotos', tempDetailAfterPhotos, 'detailAfter');
+
+      document.getElementById('sigContractorName').value = d.contractorName || proj.subContractor || proj.mainContractor || '';
+      document.getElementById('sigClientName').value = d.clientName || proj.client || '';
+      openModal('defectDetailModal');
+
+      setTimeout(() => {
+        resizeAndLoadSignature('contractor', d.contractorSigData, d.contractorSigAt);
+        resizeAndLoadSignature('client', d.clientSigData, d.clientSigAt);
+      }, 60);
+    }
+
+    function setDetailStatus(st) {
+      tempDetailStatus = st;
+      const styles = {
+        open: 'bg-red-600 text-white border-red-600',
+        in_progress: 'bg-amber-500 text-slate-950 border-amber-500',
+        resolved: 'bg-emerald-600 text-white border-emerald-600'
+      };
+      ['open', 'in_progress', 'resolved'].forEach(k => {
+        document.getElementById('detStatusBtn-' + k).className = 'py-2 px-2 rounded-lg border text-center transition ' + (k === st ? styles[k] : 'bg-white text-slate-600 border-slate-300');
+      });
+    }
+
+    async function reopenResolvedDefect() {
+      const proj = getActiveProject();
+      const d = (proj.defects || []).find(x => x.id === currentDetailDefectId);
+      if (!d || !confirm('Eerdere herstelling bewaren in de historiek en dit punt heropenen?')) return;
+      if (!d.history) d.history = [];
+      d.history.push({ repairPlan: d.repairPlan, repairActual: d.repairActual, repairDate: d.repairDate, contractorName: d.contractorName, clientName: d.clientName, reopenedAt: new Date().toISOString() });
+      d.status = 'open'; d.repairPlan = ''; d.repairActual = ''; d.repairDate = '';
+      d.contractorSigData = ''; d.contractorSigAt = ''; d.clientSigData = ''; d.clientSigAt = '';
+      d.updatedAt = new Date().toISOString();
+      saveLocalCache();
+      try { await upsertDefectToCloud(proj.id, d); } catch (e) {}
+      openDefectDetail(d.id);
+      refreshAllViews();
+    }
+
+    async function saveDefectDetail() {
+      const proj = getActiveProject();
+      const d = (proj.defects || []).find(x => x.id === currentDetailDefectId);
+      if (!d) return;
+
+      const btn = document.getElementById('saveDetailBtn');
+      btn.disabled = true; btn.textContent = 'Opslaan…';
+
+      d.status = tempDetailStatus;
+      d.repairPlan = document.getElementById('detRepairPlan').value.trim();
+      d.repairActual = document.getElementById('detRepairActual').value.trim();
+      d.repairDate = document.getElementById('detRepairDate').value;
+      d.afterPhotos = [...tempDetailAfterPhotos];
+
+      d.contractorName = document.getElementById('sigContractorName').value.trim();
+      if (sigPads.contractor && sigPads.contractor.hasInk && !sigPads.contractor.loadedOnly) {
+        d.contractorSigData = sigPads.contractor.canvas.toDataURL('image/png');
+        if (!d.contractorSigAt) d.contractorSigAt = new Date().toISOString();
+      } else if (sigPads.contractor && sigPads.contractor.cleared) {
+        d.contractorSigData = ''; d.contractorSigAt = '';
+      }
+
+      d.clientName = document.getElementById('sigClientName').value.trim();
+      if (sigPads.client && sigPads.client.hasInk && !sigPads.client.loadedOnly) {
+        d.clientSigData = sigPads.client.canvas.toDataURL('image/png');
+        if (!d.clientSigAt) d.clientSigAt = new Date().toISOString();
+      } else if (sigPads.client && sigPads.client.cleared) {
+        d.clientSigData = ''; d.clientSigAt = '';
+      }
+
+      d.updatedAt = new Date().toISOString();
+      saveLocalCache();
+
+      try {
+        await upsertDefectToCloud(proj.id, d);
+        saveLocalCache();
+        showNotice('Wijzigingen opgeslagen in Supabase!', 'success');
+      } catch (err) {
+        showNotice(`Lokaal opgeslagen (Cloud fout: ${err.message})`, 'error');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Wijzigingen Opslaan';
+        closeModal('defectDetailModal');
+        refreshAllViews();
+      }
+    }
+
+    async function deleteCurrentDefect() {
+      const proj = getActiveProject();
+      const d = (proj.defects || []).find(x => x.id === currentDetailDefectId);
+      if (!d || !confirm(`Punt #${d.number} (${d.location}) definitief verwijderen?`)) return;
+      proj.defects = proj.defects.filter(x => x.id !== d.id);
+      saveLocalCache();
+      closeModal('defectDetailModal');
+      refreshAllViews();
+      if (sb) await sb.from('defects').delete().eq('id', d.id);
+      showNotice('Punt verwijderd.', 'success');
+    }
+
+    // =========================================================================
+    // HANDTEKENING CANVAS
+    // =========================================================================
+    function initSignaturePads() {
+      setupCanvas('contractor', 'sigCanvasContractor');
+      setupCanvas('client', 'sigCanvasClient');
+    }
+
+    function setupCanvas(key, canvasId) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      sigPads[key] = { canvas, ctx, drawing: false, hasInk: false, cleared: false, loadedOnly: false };
+
+      const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return { x: (e.touches ? e.touches[0].clientX : e.clientX) - rect.left, y: (e.touches ? e.touches[0].clientY : e.clientY) - rect.top };
+      };
+      const start = (e) => {
+        e.preventDefault();
+        sigPads[key].drawing = true; sigPads[key].hasInk = true; sigPads[key].cleared = false; sigPads[key].loadedOnly = false;
+        const pos = getPos(e); ctx.beginPath(); ctx.moveTo(pos.x, pos.y);
+      };
+      const move = (e) => {
+        if (!sigPads[key].drawing) return;
+        e.preventDefault();
+        const pos = getPos(e); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a'; ctx.lineTo(pos.x, pos.y); ctx.stroke();
+      };
+      const end = () => { sigPads[key].drawing = false; };
+
+      canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+      canvas.addEventListener('touchstart', start, { passive: false }); canvas.addEventListener('touchmove', move, { passive: false }); canvas.addEventListener('touchend', end);
+    }
+
+    function resizeAndLoadSignature(key, dataUrl, signedAt) {
+      const pad = sigPads[key];
+      const rect = pad.canvas.getBoundingClientRect();
+      pad.canvas.width = rect.width || 280;
+      pad.canvas.height = rect.height || 130;
+      pad.ctx.clearRect(0, 0, pad.canvas.width, pad.canvas.height);
+      pad.hasInk = false; pad.cleared = false; pad.loadedOnly = false;
+      const metaEl = document.getElementById(key === 'contractor' ? 'sigContractorMeta' : 'sigClientMeta');
+      if (dataUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => { pad.ctx.drawImage(img, 0, 0, pad.canvas.width, pad.canvas.height); pad.hasInk = true; pad.loadedOnly = true; };
+        img.src = dataUrl;
+        metaEl.textContent = signedAt ? `Afgetekend op ${formatDateNL(signedAt)}` : 'Afgetekend';
+      } else metaEl.textContent = 'Nog niet ondertekend';
+    }
+
+    function clearSignature(key) {
+      const pad = sigPads[key];
+      pad.ctx.clearRect(0, 0, pad.canvas.width, pad.canvas.height);
+      pad.hasInk = false; pad.cleared = true; pad.loadedOnly = false;
+      document.getElementById(key === 'contractor' ? 'sigContractorMeta' : 'sigClientMeta').textContent = 'Handtekening gewist (opslaan om te bevestigen)';
+    }
+
+    // =========================================================================
+    // ANALOOG PDF-DOSSIER + TELEGRAM
+    // =========================================================================
+    async function urlToDataUrl(url) {
+      if (!url || url.startsWith('data:')) return url;
+      try {
+        const res = await fetch(url);
+        const blob = await res.blob();
+        return await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+      } catch (e) { return null; }
+    }
+
+    function exportBatchPDF(scope) { generateAnalogueDossierPDF({ scope, disciplineId: 'all', sendToTelegram: false }); }
+    function exportSingleDefectPDF() { generateAnalogueDossierPDF({ scope: 'single', singleDefectId: currentDetailDefectId, sendToTelegram: false }); }
+    function runCustomExport(sendToTelegram) {
+      generateAnalogueDossierPDF({ scope: document.getElementById('exportScopeSelect').value, disciplineId: document.getElementById('exportDisciplineSelect').value, sendToTelegram });
+    }
+
+    async function generateAnalogueDossierPDF({ scope = 'all', disciplineId = 'all', singleDefectId = null, sendToTelegram = false }) {
+      const proj = getActiveProject();
+      let points = [...(proj.defects || [])];
+      if (scope === 'single' && singleDefectId) points = points.filter(d => d.id === singleDefectId);
+      else {
+        if (scope === 'open') points = points.filter(d => d.status !== 'resolved');
+        if (scope === 'resolved') points = points.filter(d => d.status === 'resolved');
+        if (disciplineId !== 'all') points = points.filter(d => d.disciplineId === disciplineId);
+      }
+      if (points.length === 0) return alert('Er zijn geen punten in deze selectie om te exporteren.');
+      showNotice('PDF-dossier opbouwen…', 'info');
+      points.sort((a, b) => (a.number || 0) - (b.number || 0));
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const margin = 14, contentW = 182;
+      let y = 16;
+      const scopeLabels = {
+        open: 'OVERZICHT OPENSTAANDE PUNTEN & INGEBREKESTELLING',
+        resolved: 'ARCHIEF AFGEWERKTE & OPGELEVERDE HERSTELPUNTEN',
+        all: 'VOLLEDIG ANALOOG WERFDOSSIER (OPENSTAAND & AFGEWERKT)',
+        single: 'INDIVIDUELE HERSTEL- & CONTROLEFICHE'
+      };
+      const checkNewPage = (n = 25) => { if (y + n > 280) { doc.addPage(); y = 16; } };
+
+      doc.setFillColor(15, 23, 42); doc.rect(margin, y, contentW, 22, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+      doc.text(scopeLabels[scope] || 'WERFVERSLAG', margin + 4, y + 8);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      doc.text(`Werf: ${proj.name}  |  Datum export: ${new Date().toLocaleDateString('nl-BE')}`, margin + 4, y + 15);
+      y += 27;
+
+      doc.setTextColor(30, 41, 59); doc.setFontSize(9);
+      [`Adres werf: ${proj.address || '-'}`, `Bouwheer: ${proj.client || '-'}  |  Architect: ${proj.architect || '-'}`, `Hoofdaannemer: ${proj.mainContractor || '-'}  |  Onderaannemer: ${proj.subContractor || '-'}`, `Aantal punten: ${points.length}`].forEach(l => { doc.text(l, margin, y); y += 5; });
+      y += 3;
+
+      if (scope !== 'single') {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Samenvattende opvolgingstabel', margin, y); y += 4;
+        doc.setFillColor(226, 232, 240); doc.rect(margin, y, contentW, 7, 'F'); doc.setFontSize(8);
+        doc.text('Nr', margin + 2, y + 4.8); doc.text('Status', margin + 12, y + 4.8); doc.text('Discipline', margin + 36, y + 4.8); doc.text('Locatie & Omschrijving', margin + 74, y + 4.8); doc.text('Akkoord', margin + 162, y + 4.8);
+        y += 7; doc.setFont('helvetica', 'normal');
+        points.forEach((p, idx) => {
+          checkNewPage(8);
+          if (idx % 2 === 1) { doc.setFillColor(248, 250, 252); doc.rect(margin, y, contentW, 6.5, 'F'); }
+          const stTxt = p.status === 'resolved' ? 'Opgelost' : p.status === 'in_progress' ? 'Bezig' : 'Openstaand';
+          const discObj = DISCIPLINES.find(d => d.id === p.disciplineId);
+          doc.text(`#${p.number}`, margin + 2, y + 4.5);
+          doc.text(stTxt, margin + 12, y + 4.5);
+          doc.text((discObj ? discObj.name : p.disciplineId).slice(0, 20), margin + 36, y + 4.5);
+          doc.text(`${p.location}: ${p.description}`.replace(/\s+/g, ' ').slice(0, 48), margin + 74, y + 4.5);
+          doc.text(`${p.contractorSigData ? 'A:Ja' : 'A:-'} / ${p.clientSigData ? 'B:Ja' : 'B:-'}`, margin + 162, y + 4.5);
+          y += 6.5;
+        });
+        y += 6;
+      }
+
+      for (const p of points) {
+        checkNewPage(65);
+        const discObj = DISCIPLINES.find(d => d.id === p.disciplineId);
+        const stTxt = p.status === 'resolved' ? 'OPGELOST' : p.status === 'in_progress' ? 'IN UITVOERING' : 'OPENSTAAND';
+        doc.setFillColor(241, 245, 249); doc.setDrawColor(203, 213, 225); doc.rect(margin, y, contentW, 8, 'FD');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(15, 23, 42);
+        doc.text(`Punt #${p.number} [${stTxt}] – ${p.location}`, margin + 3, y + 5.5);
+        doc.setFontSize(8); doc.text(discObj ? discObj.name : p.disciplineId, 193, y + 5.5, { align: 'right' });
+        y += 11;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+        doc.text(`Vastgesteld: ${formatDateNL(p.createdAt)}  |  Ernst: ${p.severity || '-'}  |  Meting: ${p.measurement || '-'}`, margin, y); y += 4.5;
+        if (p.norm) { doc.text(`Norm: ${p.norm}`, margin, y); y += 4.5; }
+        const descLines = doc.splitTextToSize(`Vaststelling: ${p.description}`, contentW);
+        checkNewPage(descLines.length * 4.2 + 5); doc.text(descLines, margin, y); y += descLines.length * 4.2 + 2;
+
+        if (p.beforePhotos && p.beforePhotos.length) {
+          checkNewPage(36); doc.setFont('helvetica', 'bold'); doc.text('Foto’s bij vaststelling (Voor):', margin, y); y += 2;
+          let xImg = margin;
+          for (const src of p.beforePhotos.slice(0, 3)) {
+            const dUrl = await urlToDataUrl(src);
+            if (dUrl) { try { doc.addImage(dUrl, 'JPEG', xImg, y, 56, 34); xImg += 60; } catch (e) {} }
+          }
+          y += 37;
+        }
+        doc.setFont('helvetica', 'normal');
+        if (p.repairPlan) { const l = doc.splitTextToSize(`Herstelplan: ${p.repairPlan}`, contentW); checkNewPage(l.length * 4.2 + 4); doc.text(l, margin, y); y += l.length * 4.2 + 1.5; }
+        if (p.repairActual || p.repairDate) { const l = doc.splitTextToSize(`Uitgevoerd (${p.repairDate || '-'}): ${p.repairActual || '-'}`, contentW); checkNewPage(l.length * 4.2 + 4); doc.text(l, margin, y); y += l.length * 4.2 + 2; }
+        if (p.afterPhotos && p.afterPhotos.length) {
+          checkNewPage(36); doc.setFont('helvetica', 'bold'); doc.text('Foto’s na herstelling:', margin, y); y += 2;
+          let xImg = margin;
+          for (const src of p.afterPhotos.slice(0, 3)) {
+            const dUrl = await urlToDataUrl(src);
+            if (dUrl) { try { doc.addImage(dUrl, 'JPEG', xImg, y, 56, 34); xImg += 60; } catch (e) {} }
+          }
+          y += 37;
+        }
+
+        checkNewPage(28);
+        doc.setDrawColor(203, 213, 225);
+        doc.rect(margin, y, contentW / 2 - 2, 22);
+        doc.rect(margin + contentW / 2 + 2, y, contentW / 2 - 2, 22);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+        doc.text(`Aannemer: ${p.contractorName || '....................'}`, margin + 2, y + 4);
+        doc.text(`Bouwheer / Architect: ${p.clientName || '....................'}`, margin + contentW / 2 + 4, y + 4);
+        if (p.contractorSigData) { const s = await urlToDataUrl(p.contractorSigData); if (s) try { doc.addImage(s, 'PNG', margin + 3, y + 5, 45, 15); } catch (e) {} }
+        if (p.clientSigData) { const s = await urlToDataUrl(p.clientSigData); if (s) try { doc.addImage(s, 'PNG', margin + contentW / 2 + 5, y + 5, 45, 15); } catch (e) {} }
+        y += 27;
+      }
+
+      const fileName = `Werfdossier_${proj.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${scope}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      if (sendToTelegram) await sendPdfToTelegram(doc, fileName, proj, points, scope);
+      else { doc.save(fileName); showNotice('PDF gedownload!', 'success'); }
+    }
+
+    async function sendPdfToTelegram(doc, fileName, proj, points, scope) {
+      const token = (document.getElementById('tgToken').value || '').trim();
+      const chatId = (document.getElementById('tgChatId').value || '').trim();
+      const msgBox = document.getElementById('telegramStatusMsg');
+      if (!token || !chatId) return alert('Vul eerst je Telegram Bot Token en Chat ID in.');
+      msgBox.classList.remove('hidden');
+      msgBox.className = 'text-xs p-2.5 rounded-lg font-medium bg-sky-50 text-sky-800 border border-sky-200';
+      msgBox.textContent = 'Bezig met verzenden naar Telegram...';
+      try {
+        const caption = `Werfdossier: ${proj.name}\nSelectie: ${scope.toUpperCase()} (${points.length} punten)\nDatum: ${new Date().toLocaleDateString('nl-BE')}`;
+        const formData = new FormData();
+        formData.append('chat_id', chatId);
+        formData.append('caption', caption);
+        formData.append('document', doc.output('blob'), fileName);
+        const resp = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.description || 'Telegram API fout');
+        msgBox.className = 'text-xs p-2.5 rounded-lg font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        msgBox.textContent = 'PDF-dossier succesvol verstuurd naar je Telegram-bot!';
+      } catch (err) {
+        msgBox.className = 'text-xs p-2.5 rounded-lg font-medium bg-red-50 text-red-800 border border-red-200';
+        msgBox.textContent = `Verzenden mislukt (${err.message}). De PDF wordt nu lokaal gedownload.`;
+        doc.save(fileName);
+      }
+    }
+
+    function saveSettings() {
+      appState.settings.tgToken = document.getElementById('tgToken').value.trim();
+      appState.settings.tgChatId = document.getElementById('tgChatId').value.trim();
+      saveLocalCache();
+    }
+
+    function exportBackupJSON() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' }));
+      a.download = `werfcontrole_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.projects) throw new Error();
+          appState = { ...appState, ...parsed };
+          ensureDefaultProject(); saveLocalCache(); refreshAllViews();
+          if (confirm('Backup lokaal hersteld! Wil je deze punten ook direct naar Supabase uploaden?')) {
+            await syncLocalToSupabase();
+          }
+        } catch (err) { alert('Kon het backupbestand niet inlezen.'); }
+      };
+      r.readAsText(file);
+    }
+
+    function switchTab(tabName) {
+      ['defects', 'checklist', 'export'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tabName);
+        document.getElementById('tab-btn-' + t).className = t === tabName
+          ? 'py-2.5 border-b-2 border-amber-400 text-amber-400 bg-slate-800/80'
+          : 'py-2.5 border-b-2 border-transparent text-slate-300 hover:text-white';
+      });
+    }
+
+    function refreshAllViews() { renderProjectSelector(); renderDefectsList(); renderChecklistView(); }
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function formatDateNL(iso) { if (!iso) return '-'; try { return new Date(iso).toLocaleDateString('nl-BE', { day: '2-digit', month: '2-digit', year: 'numeric' }); } catch (e) { return iso; } }
+    function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  </script>
+</body>
+</html>
